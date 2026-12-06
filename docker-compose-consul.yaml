@@ -23,13 +23,16 @@ services:
       - 8500:8500
       - 8600:8600/udp
     networks:
-      - consul
+      - scp
 
 volumes:
   consul-data:
     driver: local
 
 networks:
-  consul:
-    name: consul-net
-    driver: bridge
+  # Shared with docker-compose-apisix.yaml; keep Consul on this single network
+  # so bind_addr 0.0.0.0 resolves to exactly one private IP.
+  # Create once with: docker network create scp-net
+  scp:
+    name: scp-net
+    external: true

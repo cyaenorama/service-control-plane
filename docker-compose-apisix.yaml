@@ -20,7 +20,7 @@ services:
       - 9443:9443
       - 9092:9092
     networks:
-      - apisix
+      - scp
     # healthcheck:
     #   test: ["CMD", "curl", "-f", "http://localhost:9180/apisix/admin/services"]
     #   interval: 15s
@@ -56,7 +56,7 @@ services:
       - 2379:2379
       - 2380:2380
     networks:
-      - apisix
+      - scp
     # healthcheck:
     #   test: ["CMD", "etcdctl", "endpoint", "health"]
     #   interval: 15s
@@ -64,9 +64,11 @@ services:
     #   retries: 5
 
 networks:
-  apisix:
-    name: apisix-net
-    driver: bridge
+  # Shared with docker-compose-consul.yaml so APISIX can reach Consul by name.
+  # Create once with: docker network create scp-net
+  scp:
+    name: scp-net
+    external: true
 
 volumes:
   etcd-data:

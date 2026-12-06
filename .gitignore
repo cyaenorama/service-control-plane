@@ -1,8 +1,2 @@
-/consul-data/*
-!/consul-data/.keep
-
-/apisix-log/*
-!/apisix-log/.keep
-
-/etcd-data/*
-!/etcd-data/.keep
+# Local secrets (template: .env.example)
+.env
