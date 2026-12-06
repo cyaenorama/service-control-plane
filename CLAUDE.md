@@ -1,0 +1,58 @@
+# CLAUDE.md
+
+This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+
+## What this repo is
+
+Infrastructure-as-config for an API gateway control plane: **Apache APISIX 3.21** (config in **etcd 3.7**) plus **Consul 2.1** for service discovery, run with Docker Compose. The only code is three custom APISIX Lua plugins. There is no build step and no test suite.
+
+Ongoing fix/hardening work is tracked in [PLANS.md](PLANS.md) (issues + rationale) and [TASKS.md](TASKS.md) (ordered checklist with issue numbers). Check them before changing compose, config or plugins, and tick tasks off as they are completed.
+
+## Commands
+
+```bash
+# Start stacks (two independent compose projects: "apisix" and "consul")
+docker compose -f docker-compose-apisix.yaml up -d
+docker compose -f docker-compose-consul.yaml up -d
+
+# Validate compose files (incl. env interpolation)
+docker compose -f docker-compose-apisix.yaml config
+
+# Pick up plugin code or config.yaml changes (config.yaml is read at startup)
+docker compose -f docker-compose-apisix.yaml restart apisix
+docker compose -f docker-compose-apisix.yaml logs -f apisix   # look for "failed to load plugin"
+
+# Lua syntax check of a plugin inside the APISIX container
+docker compose -f docker-compose-apisix.yaml exec apisix luajit -bl /opt/apisix/plugins/<name>.lua > /dev/null
+
+# Which plugins actually loaded (Control API, no auth)
+curl -s localhost:9092/v1/schema | jq '.plugins | keys'
+
+# What APISIX really rendered from config.yaml
+docker compose -f docker-compose-apisix.yaml exec apisix cat /usr/local/apisix/conf/nginx.conf
+
+# APISIX source for reference (built-in plugins, log-util, config schema)
+docker compose -f docker-compose-apisix.yaml exec apisix ls /usr/local/apisix/apisix
+```
+
+etcd image is distroless (no shell): use `exec etcd /usr/local/bin/etcdctl ...` directly. Once auth is on (`scripts/init-etcd-auth.sh`, idempotent, needs `.env`), pass credentials as env, not argv: `ETCDCTL_USER=root ETCDCTL_PASSWORD=… docker compose … exec -T -e ETCDCTL_USER -e ETCDCTL_PASSWORD etcd /usr/local/bin/etcdctl …`.
+
+Secrets live in a gitignored `.env` (template `.env.example`); compose interpolates it, so run compose from the repo root. Both compose files use the external network `scp-net` (`docker network create scp-net` once).
+
+To try changes without touching the real stack, use a throwaway project: `COMPOSE_PROJECT_NAME=scptest docker compose -f docker-compose-apisix.yaml up -d --wait etcd` (scripts honour `COMPOSE_PROJECT_NAME` too), then `down -v`.
+
+Routes/upstreams/services are created via the Admin API (`localhost:9180/apisix/admin`, header `x-api-key`); see `seed/*.sh` for examples and `postman_collection/` for Admin/Consul API requests. Consul services are registered via `seed/consul-seed.sh`.
+
+## Architecture / things that span files
+
+- **Custom plugin loading**: `apisix_custom_plugins/` is bind-mounted to `/opt/apisix/plugins` and `apisix.extra_lua_path: "/opt/?.lua"` makes them resolvable as `apisix.plugins.<name>`. A plugin only loads if it is also listed under `plugins:` in `apisix_conf/apisix.config.yaml` — that list **replaces** APISIX's default list, so anything not listed (e.g. `http-logger`, `redirect`, `log-rotate`) is disabled. The compose mount path must match the folder name (it currently still says `./custom_plugins`, see PLANS.md #1).
+- **Plugins**: `async-http-logger` mirrors built-in `http-logger` (batch processor, retries, `plugin_metadata.max_pending_entries`); `sync-http-logger` / `sync-redis-logger` send one record per request from an `ngx.timer.at(0, …)` (cosockets aren't available in the log phase) — "sync" means unbatched, not blocking. Plugin priorities must not collide with built-ins (check `grep -r "priority =" /usr/local/apisix/apisix/plugins` in the container). Helpers in `apisix/utils/log-util.lua` such as `latency_details_in_ms` and `get_request_body` are `local` (not exported) — reimplement rather than call them.
+- **config.yaml pitfalls**: APISIX does not reject unknown keys, so wrong keys fail silently. Nginx-level settings (logs, access log format, client body size, upstream keepalive) belong under `nginx_config.*`; verify any change against the rendered `nginx.conf`. `${{VAR}}` substitutes env vars in config.yaml; only `APISIX_DEPLOYMENT_ETCD_HOST` is read natively. Do not set `apisix.dns_resolver` to public resolvers — it breaks resolving Docker service names like `etcd`.
+- **Networking**: each compose file currently has its own bridge network (`apisix-net`, `consul-net`), so APISIX cannot reach Consul; the commented `discovery.consul` block in config.yaml is not active.
+- **etcd config**: `etcd_conf/` is mounted at `/etc/etcd` and etcd runs with `--config-file=/etc/etcd/${ETCD_CONFIG_FILE}`. With `--config-file`, etcd ignores all other flags and `ETCD_*` env vars — every setting must go in the file (multi-node later = one file per member). Auth users/roles live in the data volume, not in the file.
+- **Credentials**: the admin key in config.yaml and hard-coded in `seed/*.sh` is APISIX's public default; etcd and Consul run without auth. Changing the admin key requires updating the seed scripts and Postman collections too.
+
+## Gotchas
+
+- Compose project name `apisix` was previously used by a stack in `../api-gateway/`; that stack and its volumes were removed on 2026-12-06 and this repo replaces it. `docker compose … down -v` deletes the etcd data (all routes and auth users) — confirm with the user before running it on the real project.
+- Setup decisions (target env, upstream placement, undecided log sink/auth model, TLS and monitoring deferred) are recorded in PLANS.md → "Current & future setup"; respect them when proposing changes.

@@ -1,0 +1,123 @@
+#!/usr/bin/env bash
+# Enable etcd authentication for APISIX.
+#
+# Creates (or updates) inside the running `etcd` service:
+#   root   - superuser with the `root` role (needed for `auth enable`)
+#   apisix - user + role with readwrite on the /apisix key prefix (used by APISIX)
+# then enables auth. Passwords come from .env.
+#
+# Idempotent: safe to re-run. Re-running re-applies the apisix password from
+# .env (use it to rotate). The root password in .env must match etcd once auth
+# is on; rotate it manually with `etcdctl user passwd root`.
+#
+# Requires the etcd service to be up: docker compose -f docker-compose-apisix.yaml up -d etcd
+# Honours COMPOSE_PROJECT_NAME to target a differently named project.
+set -euo pipefail
+
+ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+COMPOSE=(docker compose --project-directory "$ROOT_DIR" -f "$ROOT_DIR/docker-compose-apisix.yaml")
+APISIX_PREFIX="/apisix"
+
+if [[ ! -f "$ROOT_DIR/.env" ]]; then
+    echo "error: $ROOT_DIR/.env not found (copy .env.example and fill it in)" >&2
+    exit 1
+fi
+set -a
+# shellcheck disable=SC1091
+. "$ROOT_DIR/.env"
+set +a
+: "${ETCD_ROOT_PASSWORD:?must be set in .env}"
+: "${ETCD_APISIX_PASSWORD:?must be set in .env}"
+
+# etcdctl runs inside the etcd container. Credentials are handed over as
+# environment variables of this process (`-e NAME` without a value), and new
+# passwords via stdin, so no secret appears on a command line.
+ctl_anon() {
+    "${COMPOSE[@]}" exec -T etcd /usr/local/bin/etcdctl "$@"
+}
+ctl_root() {
+    ETCDCTL_USER=root ETCDCTL_PASSWORD="$ETCD_ROOT_PASSWORD" \
+        "${COMPOSE[@]}" exec -T -e ETCDCTL_USER -e ETCDCTL_PASSWORD etcd /usr/local/bin/etcdctl "$@"
+}
+ctl_apisix() {
+    ETCDCTL_USER=apisix ETCDCTL_PASSWORD="$ETCD_APISIX_PASSWORD" \
+        "${COMPOSE[@]}" exec -T -e ETCDCTL_USER -e ETCDCTL_PASSWORD etcd /usr/local/bin/etcdctl "$@"
+}
+
+if ! "${COMPOSE[@]}" ps --status running --services 2>/dev/null | grep -qx etcd; then
+    echo "error: etcd service is not running (docker compose -f docker-compose-apisix.yaml up -d etcd)" >&2
+    exit 1
+fi
+
+if ctl_anon auth status 2>/dev/null | grep -q 'Authentication Status: true'; then
+    auth_enabled=true
+    ctl=ctl_root
+    if ! ctl_root user get root >/dev/null 2>&1; then
+        echo "error: auth is enabled but root login with ETCD_ROOT_PASSWORD from .env failed" >&2
+        exit 1
+    fi
+else
+    auth_enabled=false
+    ctl=ctl_anon
+fi
+echo "etcd auth currently enabled: $auth_enabled"
+
+# ensure_user NAME PASSWORD: create the user, or reset its password if it exists.
+ensure_user() {
+    local name=$1 password=$2
+    if $ctl user get "$name" >/dev/null 2>&1; then
+        printf '%s\n' "$password" | $ctl user passwd "$name" --interactive=false >/dev/null
+        echo "user $name: password updated"
+    else
+        printf '%s\n' "$password" | $ctl user add "$name" --interactive=false >/dev/null
+        echo "user $name: created"
+    fi
+}
+
+# ensure_role NAME: create the role if missing.
+ensure_role() {
+    local name=$1
+    if $ctl role get "$name" >/dev/null 2>&1; then
+        echo "role $name: exists"
+    else
+        $ctl role add "$name" >/dev/null
+        echo "role $name: created"
+    fi
+}
+
+# grant_role USER ROLE: no-op if the user already has the role.
+grant_role() {
+    local user=$1 role=$2
+    if $ctl user get "$user" | grep -qE "^Roles:.*\b${role}\b"; then
+        echo "user $user: already has role $role"
+    else
+        $ctl user grant-role "$user" "$role" >/dev/null
+        echo "user $user: granted role $role"
+    fi
+}
+
+# root keeps its password once auth is on (we are logged in with it).
+if [[ $auth_enabled == false ]]; then
+    ensure_user root "$ETCD_ROOT_PASSWORD"
+fi
+ensure_role root
+grant_role root root
+
+ensure_role apisix
+$ctl role grant-permission apisix --prefix=true readwrite "$APISIX_PREFIX" >/dev/null
+echo "role apisix: readwrite on prefix $APISIX_PREFIX"
+ensure_user apisix "$ETCD_APISIX_PASSWORD"
+grant_role apisix apisix
+
+if [[ $auth_enabled == false ]]; then
+    ctl_anon auth enable >/dev/null
+    echo "auth: enabled"
+fi
+
+# Verify: apisix can read its prefix, anonymous access is refused.
+ctl_apisix get "$APISIX_PREFIX" --prefix --keys-only --limit=1 >/dev/null
+if ctl_anon get "$APISIX_PREFIX" --prefix --keys-only --limit=1 >/dev/null 2>&1; then
+    echo "error: anonymous read still allowed" >&2
+    exit 1
+fi
+echo "verified: apisix user can read $APISIX_PREFIX, anonymous access denied"

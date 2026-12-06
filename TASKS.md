@@ -1,0 +1,69 @@
+# Tasks
+
+Implementation checklist for [PLANS.md](PLANS.md). Numbers in brackets refer to the issue numbers there.
+Order is the intended implementation order.
+
+## 1. Secrets & networking groundwork
+- [x] Add `.env.example` with `APISIX_ADMIN_KEY`, `APISIX_VIEWER_KEY`, `ETCD_ROOT_PASSWORD`, `ETCD_APISIX_PASSWORD`, `CONSUL_MGMT_TOKEN`, `CONSUL_APISIX_TOKEN`, `CONSUL_REGISTRAR_TOKEN`, plus HA-ready knobs with single-node defaults (`ETCD_CONFIG_FILE` — etcd ignores env when started with `--config-file`, so HA = one file per member; `CONSUL_BOOTSTRAP_EXPECT` / `CONSUL_RETRY_JOIN`). Local `.env` generated with random values (mode 600) [14, 25, 27]
+- [x] `.gitignore`: add `.env`, remove unused `consul-data/`, `etcd-data/`, `apisix-log/` entries [23]
+- [x] Both compose files join external network `scp-net`; remove `apisix-net` / `consul-net` [19]
+
+## 2. etcd
+- [x] Rewrite `etcd_conf/etcd.config.yaml` for containers (`/etcd-data`, `0.0.0.0` listen, `etcd` advertise/initial-cluster, `enable-pprof: false`, drop `enable-v2`, `proxy-*`, `discovery-*`, deprecated `max-snapshots`); member renamed `etcd-1`; file chosen via `ETCD_CONFIG_FILE` for later HA [3, 20, 27]
+- [x] Mount it read-only; command → `etcd --config-file=…` [20]
+- [x] Ports: drop `2380`, bind `2379` to `127.0.0.1` [18]
+- [x] Healthcheck `etcdctl endpoint health` [22]
+- [x] `scripts/init-etcd-auth.sh`: idempotent root user, `apisix` user/role with readwrite on `/apisix`, `auth enable` [16]
+
+## 3. Consul
+- [ ] HCL: add `acl { enabled, default_policy = "deny", enable_token_persistence }` [17]
+- [ ] Compose: inject management/agent token via `CONSUL_LOCAL_CONFIG`; remove CLI flags duplicated in HCL [17, 21]
+- [ ] Ports: bind `8500` and `8600/udp` to `127.0.0.1` [18]
+- [ ] Healthcheck `consul members` [22]
+- [ ] `scripts/init-consul-acl.sh`: idempotent `apisix-discovery` policy (service/node read) + token with `-secret=$CONSUL_APISIX_TOKEN` [17]
+- [ ] Same script: `service-registrar` policy (service write, node read) + token `$CONSUL_REGISTRAR_TOKEN` for seed and self-registering services [25]
+- [ ] `bootstrap_expect` / `retry_join` from env, single-node defaults [27]
+
+## 4. APISIX compose
+- [ ] Plugin mount `./custom_plugins` → `./apisix_custom_plugins` [1]
+- [ ] Remove `APISIX_ADMIN_API_VERSION`, `APISIX_LOG_LEVEL`; pass secrets from `.env` [7, 14]
+- [ ] Ports: bind `9180`, `9091`, `9092` to `127.0.0.1`; keep `9080`, `9443` public [15, 18]
+- [ ] Healthcheck on control API `/v1/healthcheck`; `depends_on: etcd: condition: service_healthy` [22]
+
+## 5. APISIX config (`apisix_conf/apisix.config.yaml`)
+- [ ] Move `logs.*` → `nginx_config.error_log_level`, `nginx_config.http.access_log`, `access_log_format` (+ `access_log_format_escape: json`) [4]
+- [ ] Move `upstream.keepalive_*` → `nginx_config.http.upstream.*`; `client_max_body_size` → `nginx_config.http` [4]
+- [ ] Delete ignored keys: `dns`, `cache`, `security`, `node_status`, `config_center`, top-level `enable_heartbeat` / `enable_reuseport`, `upstream.*_timeout`, `apisix.enable_heartbeat`, `etcd.keepalive`, `role_control_plane`, `role_data_plane` [5]
+- [ ] Add `log-rotate` to `plugins` [6]
+- [ ] Fix misplaced comment on `extra_lua_path` [7]
+- [ ] Admin keys → `${{APISIX_ADMIN_KEY}}` / `${{APISIX_VIEWER_KEY}}`; `allow_admin` → loopback + private ranges [14, 15]
+- [ ] `deployment.etcd.user` / `password` from env [16]
+- [ ] Enable `discovery.consul` → `http://consul:8500`, `token: ${{CONSUL_APISIX_TOKEN}}`, remove `8600` and hard-coded IP [2, 17, 19]
+
+## 6. Custom plugins
+- [ ] Pick unique unused priorities for all three (grep `/usr/local/apisix/apisix/plugins` first) [11]
+- [ ] `async-http-logger`: correct latency in ms (copy `latency_details_in_ms` logic, handle `"a, b"` retries) [8]
+- [ ] `async-http-logger`: request body via `core.request.get_body`; `request.size` → `var.request_length` [9]
+- [ ] `async-http-logger`: `redact_headers` option (default `authorization`, `proxy-authorization`, `apikey`, `cookie`, `set-cookie`) [10]
+- [ ] `sync-http-logger`: `max_inflight` backpressure + throttled warn; localize `tonumber` [12, 13]
+- [ ] `sync-redis-logger`: `max_inflight` backpressure; pool key includes user + `md5(password)` + ssl; `server_name` for TLS; localize globals [12, 13]
+
+## 7. Seed scripts (minimal, only what hardening breaks)
+- [ ] `seed/apisix-setup*.sh`, `seed/https_service_register.sh`: source `.env`, use `$APISIX_ADMIN_KEY` instead of the hard-coded key [26]
+- [ ] `seed/consul-seed.sh`: source `.env`, send `X-Consul-Token: $CONSUL_REGISTRAR_TOKEN` [25]
+
+## 8. Bootstrap & docs
+- [ ] `scripts/up.sh`: create `scp-net` → consul up → Consul ACL init → apisix stack up → etcd auth init → restart apisix [24]
+- [ ] README: prerequisites, `.env` setup, `scripts/up.sh`, ports table, how to register local vs remote services (reachability for Consul health checks, `scp-net`, registrar token) [24, 25]
+
+## 9. Verification (see PLANS.md → Verification)
+- [x] Old `../api-gateway` stack and its volumes removed (`down -v` observed at 2026-12-06 20:26, done outside this session; `scp-net` network created during task 2)
+- [ ] `docker compose config` on both files; Lua syntax check on plugins
+- [ ] All containers healthy; no `failed to load plugin` in logs
+- [ ] Control API `/v1/schema` lists the 3 custom plugins
+- [ ] Admin API: old default key → 401, `.env` key → 200
+- [ ] etcd without creds → auth error; APISIX still works
+- [ ] Consul without token → denied; `seed/consul-seed.sh` with registrar token → services registered; route with `discovery_type: consul` proxies correctly
+- [ ] `seed/*.sh` run cleanly against the new admin key
+- [ ] Logger checks: latency fields, redaction, large body, Redis `LRANGE`, backpressure drops under load
+- [ ] Effective `nginx.conf` contains the moved settings
