@@ -6,7 +6,7 @@ services:
     # container_name: apisix
     restart: unless-stopped
     volumes:
-      - ./apisix_conf/config.yaml:/usr/local/apisix/conf/config.yaml:ro
+      - ./apisix_conf/apisix.config.yaml:/usr/local/apisix/conf/config.yaml:ro
       - ./custom_plugins:/opt/apisix/plugins:ro
       - apisix-data:/usr/local/apisix/data
     environment:

@@ -1,5 +1,8 @@
-/apisix_log/*
-!/apisix_log/.keep
+/consul-data/*
+!/consul-data/.keep
 
-/etcd_data/*
-!/etcd_data/.keep
+/apisix-log/*
+!/apisix-log/.keep
+
+/etcd-data/*
+!/etcd-data/.keep

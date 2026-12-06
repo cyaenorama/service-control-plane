@@ -1,0 +1,35 @@
+name: consul
+
+services:
+  consul:
+    image: hashicorp/consul:2.1
+    # container_name: consul
+    restart: unless-stopped
+    # stdin_open: true
+    # tty: true
+    command:
+      - agent
+      - -config-file=/consul/config/consul.hcl
+      # - -dev
+      - -server
+      - -bootstrap-expect=1
+      - -data-dir=/consul/data
+      - -client=0.0.0.0
+      - -ui
+    volumes:
+      - ./consul_conf/consul.config.hcl:/consul/config/consul.hcl:ro
+      - consul-data:/consul/data
+    ports:
+      - 8500:8500
+      - 8600:8600/udp
+    networks:
+      - consul
+
+volumes:
+  consul-data:
+    driver: local
+
+networks:
+  consul:
+    name: consul-net
+    driver: bridge
