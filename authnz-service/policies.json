@@ -1,0 +1,6 @@
+[
+  {
+    "prefix": "/mock-service-fa",
+    "roles_any": ["mock-service:read"]
+  }
+]

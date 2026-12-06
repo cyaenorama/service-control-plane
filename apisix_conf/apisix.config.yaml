@@ -190,6 +190,9 @@ plugins:
   - sync-http-logger
   - sync-redis-logger
   - async-http-logger
+  # Default deny: used by the global rule "default-deny" (scripts/init-apisix-security.sh);
+  # routes without an auth plugin get 403 unless labelled auth=public.
+  - auth-guard
 
 plugin_attr:
   prometheus:

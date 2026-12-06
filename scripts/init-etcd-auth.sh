@@ -6,9 +6,16 @@
 #   apisix - user + role with readwrite on the /apisix key prefix (used by APISIX)
 # then enables auth. Passwords come from .env.
 #
-# Idempotent: safe to re-run. Re-running re-applies the apisix password from
-# .env (use it to rotate). The root password in .env must match etcd once auth
-# is on; rotate it manually with `etcdctl user passwd root`.
+# Idempotent: safe to re-run, and a re-run with nothing to do writes nothing.
+# That matters: every write to etcd's auth store (user, role, permission,
+# password) invalidates all issued auth tokens, and a running APISIX 3.21 does
+# not log in again -- its config watch loops on "invalid auth token" and the
+# gateway keeps serving stale config until it is restarted. So the apisix
+# password is only reset when a login with the .env value fails (rotation),
+# and the last line says whether anything changed ("etcd auth changed: yes"),
+# which up.sh uses to restart APISIX.
+# The root password in .env must match etcd once auth is on; rotate it
+# manually with `etcdctl user passwd root`.
 #
 # Requires the etcd service to be up: docker compose -f docker-compose-apisix.yaml up -d etcd
 # Honours COMPOSE_PROJECT_NAME to target a differently named project.
@@ -66,16 +73,25 @@ else
 fi
 echo "etcd auth currently enabled: $auth_enabled"
 
-# ensure_user NAME PASSWORD: create the user, or reset its password if it exists.
+changed=no
+
+# ensure_user NAME PASSWORD [LOGIN_CHECK]: create the user, or reset its
+# password if it exists -- unless auth is on and LOGIN_CHECK (a command that
+# logs in as the user with PASSWORD) succeeds, i.e. the password is current.
 ensure_user() {
-    local name=$1 password=$2
+    local name=$1 password=$2 login_check=${3:-}
     if $ctl user get "$name" >/dev/null 2>&1; then
+        if [[ $auth_enabled == true && -n $login_check ]] && $login_check >/dev/null 2>&1; then
+            echo "user $name: password unchanged"
+            return
+        fi
         printf '%s\n' "$password" | $ctl user passwd "$name" --interactive=false >/dev/null
         echo "user $name: password updated"
     else
         printf '%s\n' "$password" | $ctl user add "$name" --interactive=false >/dev/null
         echo "user $name: created"
     fi
+    changed=yes
 }
 
 # ensure_role NAME: create the role if missing.
@@ -86,6 +102,7 @@ ensure_role() {
     else
         $ctl role add "$name" >/dev/null
         echo "role $name: created"
+        changed=yes
     fi
 }
 
@@ -97,6 +114,7 @@ grant_role() {
     else
         $ctl user grant-role "$user" "$role" >/dev/null
         echo "user $user: granted role $role"
+        changed=yes
     fi
 }
 
@@ -108,14 +126,22 @@ ensure_role root
 grant_role root root
 
 ensure_role apisix
-$ctl role grant-permission apisix --prefix=true readwrite "$APISIX_PREFIX" >/dev/null
-echo "role apisix: readwrite on prefix $APISIX_PREFIX"
-ensure_user apisix "$ETCD_APISIX_PASSWORD"
+# `role get` lists the prefix once under "KV Read" and once under "KV Write".
+if [[ $(grep -c "(prefix $APISIX_PREFIX)\$" <<<"$($ctl role get apisix)") -eq 2 ]]; then
+    echo "role apisix: has readwrite on prefix $APISIX_PREFIX"
+else
+    $ctl role grant-permission apisix --prefix=true readwrite "$APISIX_PREFIX" >/dev/null
+    echo "role apisix: granted readwrite on prefix $APISIX_PREFIX"
+    changed=yes
+fi
+apisix_login() { ctl_apisix get "$APISIX_PREFIX" --prefix --keys-only --limit=1; }
+ensure_user apisix "$ETCD_APISIX_PASSWORD" apisix_login
 grant_role apisix apisix
 
 if [[ $auth_enabled == false ]]; then
     ctl_anon auth enable >/dev/null
     echo "auth: enabled"
+    changed=yes
 fi
 
 # Verify: apisix can read its prefix, anonymous access is refused.
@@ -125,3 +151,4 @@ if ctl_anon get "$APISIX_PREFIX" --prefix --keys-only --limit=1 >/dev/null 2>&1;
     exit 1
 fi
 echo "verified: apisix user can read $APISIX_PREFIX, anonymous access denied"
+echo "etcd auth changed: $changed"

@@ -1,0 +1,7 @@
+[
+  {
+    "id": "demo-client",
+    "key_env": "AUTHNZ_DEMO_API_KEY",
+    "roles": ["mock-service:read"]
+  }
+]

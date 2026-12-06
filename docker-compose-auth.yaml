@@ -1,0 +1,79 @@
+# Auth stack for the gateway (compose project "auth"; start with scripts/up.sh):
+#   keycloak        identity provider; APISIX's openid-connect plugin and
+#                   authnz-service verify its tokens (realm "scp", set up by
+#                   scripts/init-keycloak.sh)
+#   authnz-service  forward-auth service: API key or Keycloak JWT + per-path policy
+# Both join scp-net, where APISIX reaches them as keycloak:8080 and
+# authnz-service:5001.
+name: auth
+
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: "50m"
+    max-file: "7"
+
+services:
+  keycloak:
+    image: quay.io/keycloak/keycloak:26.8.2
+    # Production mode over plain HTTP (no TLS yet, see README); the H2 file
+    # database on the volume is fine for one node (Postgres: future work).
+    command: ["start"]
+    environment:
+      KC_DB: dev-file
+      KC_HTTP_ENABLED: "true"
+      KC_HEALTH_ENABLED: "true"
+      # Issuer of every token = the URL clients use. Back-channel requests
+      # (discovery, JWKS from APISIX and authnz-service via keycloak:8080)
+      # get URLs for the host they called instead.
+      KC_HOSTNAME: ${KEYCLOAK_PUBLIC_URL:?set KEYCLOAK_PUBLIC_URL in .env}
+      KC_HOSTNAME_BACKCHANNEL_DYNAMIC: "true"
+      KC_BOOTSTRAP_ADMIN_USERNAME: admin
+      KC_BOOTSTRAP_ADMIN_PASSWORD: ${KEYCLOAK_ADMIN_PASSWORD:?set KEYCLOAK_ADMIN_PASSWORD in .env}
+    ports:
+      - "127.0.0.1:8180:8080"
+    volumes:
+      - keycloak-data:/opt/keycloak/data
+    healthcheck:
+      # No curl in the image: plain HTTP over bash /dev/tcp to the management port.
+      test:
+        - CMD-SHELL
+        - >-
+          exec 3<>/dev/tcp/127.0.0.1/9000 &&
+          printf 'GET /health/ready HTTP/1.0\r\nHost: localhost\r\n\r\n' >&3 &&
+          head -n1 <&3 | grep -q ' 200'
+      interval: 10s
+      timeout: 5s
+      retries: 30
+      start_period: 30s
+    restart: unless-stopped
+    logging: *logging
+    networks:
+      - scp
+
+  authnz-service:
+    build: ./authnz-service
+    image: scp/authnz-service:local
+    environment:
+      KEYCLOAK_ISSUER: ${KEYCLOAK_PUBLIC_URL:?set KEYCLOAK_PUBLIC_URL in .env}/realms/scp
+      KEYCLOAK_JWKS_URL: http://keycloak:8080/realms/scp/protocol/openid-connect/certs
+      JWT_AUDIENCE: scp-gateway
+      AUTHNZ_DEMO_API_KEY: ${AUTHNZ_DEMO_API_KEY:?set AUTHNZ_DEMO_API_KEY in .env}
+    # No published port: only the gateway (on scp-net) calls it.
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:5001/health').then(r => process.exit(r.ok ? 0 : 1), () => process.exit(1))"]
+      interval: 10s
+      timeout: 3s
+      retries: 3
+    restart: unless-stopped
+    logging: *logging
+    networks:
+      - scp
+
+volumes:
+  keycloak-data:
+
+networks:
+  scp:
+    external: true
+    name: scp-net

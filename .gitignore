@@ -1,2 +1,2 @@
-# Local secrets (template: .env.example)
 .env
+authnz-service/node_modules/
