@@ -1,0 +1,339 @@
+{
+  "info": {
+    "_postman_id": "527b7594-6cf6-4355-a8ad-32c9a84c10c0",
+    "name": "Consul API",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
+    "_exporter_id": "21138199"
+  },
+  "item": [
+    {
+      "name": "agent services - register",
+      "request": {
+        "method": "PUT",
+        "header": [],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n    \"ID\": \"geolocation-service-1\",\n    \"Name\": \"geolocation-service\",\n    \"Tags\": [\n        \"v1\",\n        \"secondary\"\n    ],\n    \"Address\": \"172.30.10.8\",\n    \"Port\": 4001,\n    \"Meta\": {\n        \"environment\": \"development\",\n        \"version\": \"1.0.0\"\n    },\n    \"Check\": {\n        \"HTTP\": \"http://172.30.10.8:4001/health\",\n        \"Interval\": \"10s\",\n        \"Timeout\": \"2s\",\n        \"DeregisterCriticalServiceAfter\": \"5m\"\n    }\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        },
+        "url": {
+          "raw": "{{base_url}}/v1/agent/service/register",
+          "host": [
+            "{{base_url}}"
+          ],
+          "path": [
+            "v1",
+            "agent",
+            "service",
+            "register"
+          ]
+        }
+      },
+      "response": []
+    },
+    {
+      "name": "agent services - get",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{base_url}}/v1/agent/service/:service_id",
+          "host": [
+            "{{base_url}}"
+          ],
+          "path": [
+            "v1",
+            "agent",
+            "service",
+            ":service_id"
+          ],
+          "variable": [
+            {
+              "key": "service_id",
+              "value": "geolocation-service-1"
+            }
+          ]
+        }
+      },
+      "response": []
+    },
+    {
+      "name": "agent services - get list",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{base_url}}/v1/agent/services",
+          "host": [
+            "{{base_url}}"
+          ],
+          "path": [
+            "v1",
+            "agent",
+            "services"
+          ]
+        }
+      },
+      "response": []
+    },
+    {
+      "name": "agent checks - get list",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{base_url}}/v1/agent/checks",
+          "host": [
+            "{{base_url}}"
+          ],
+          "path": [
+            "v1",
+            "agent",
+            "checks"
+          ]
+        }
+      },
+      "response": []
+    },
+    {
+      "name": "agent services - deregister",
+      "request": {
+        "method": "PUT",
+        "header": [],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n    \"ID\": \"geolocation-service-1\",\n    \"Name\": \"geolocation-service\",\n    \"Tags\": [\n        \"v1\",\n        \"primary\"\n    ],\n    \"Address\": \"172.30.10.8\",\n    \"Port\": 4001,\n    \"Meta\": {\n        \"environment\": \"development\",\n        \"version\": \"1.0.0\"\n    },\n    \"Check\": {\n        \"HTTP\": \"http://172.30.10.8:4001/health\",\n        \"Interval\": \"10s\",\n        \"Timeout\": \"2s\",\n        \"DeregisterCriticalServiceAfter\": \"5m\"\n    }\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        },
+        "url": {
+          "raw": "{{base_url}}/v1/agent/service/deregister/:service_id",
+          "host": [
+            "{{base_url}}"
+          ],
+          "path": [
+            "v1",
+            "agent",
+            "service",
+            "deregister",
+            ":service_id"
+          ],
+          "variable": [
+            {
+              "key": "service_id",
+              "value": "geolocation-service-1"
+            }
+          ]
+        }
+      },
+      "response": []
+    },
+    {
+      "name": "health services - get list",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{base_url}}/v1/health/service/:service_name",
+          "host": [
+            "{{base_url}}"
+          ],
+          "path": [
+            "v1",
+            "health",
+            "service",
+            ":service_name"
+          ],
+          "query": [
+            {
+              "key": "tag",
+              "value": "primary",
+              "disabled": true
+            },
+            {
+              "key": "passing",
+              "value": "true",
+              "disabled": true
+            }
+          ],
+          "variable": [
+            {
+              "key": "service_name",
+              "value": "geolocation-service"
+            }
+          ]
+        }
+      },
+      "response": []
+    },
+    {
+      "name": "health checks - get",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{base_url}}/v1/health/checks/:service_name",
+          "host": [
+            "{{base_url}}"
+          ],
+          "path": [
+            "v1",
+            "health",
+            "checks",
+            ":service_name"
+          ],
+          "query": [
+            {
+              "key": "passing",
+              "value": "true",
+              "disabled": true
+            },
+            {
+              "key": "primary",
+              "value": "true",
+              "disabled": true
+            },
+            {
+              "key": "near",
+              "value": "agent",
+              "disabled": true
+            }
+          ],
+          "variable": [
+            {
+              "key": "service_name",
+              "value": "geolocation-service"
+            }
+          ]
+        }
+      },
+      "response": []
+    },
+    {
+      "name": "catalog datacenters - get list",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{base_url}}/v1/catalog/datacenters",
+          "host": [
+            "{{base_url}}"
+          ],
+          "path": [
+            "v1",
+            "catalog",
+            "datacenters"
+          ]
+        }
+      },
+      "response": []
+    },
+    {
+      "name": "catalog nodes - get list",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{base_url}}/v1/catalog/nodes",
+          "host": [
+            "{{base_url}}"
+          ],
+          "path": [
+            "v1",
+            "catalog",
+            "nodes"
+          ]
+        }
+      },
+      "response": []
+    },
+    {
+      "name": "catalog services - get",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{base_url}}/v1/catalog/service/:service_name?tag=primary",
+          "host": [
+            "{{base_url}}"
+          ],
+          "path": [
+            "v1",
+            "catalog",
+            "service",
+            ":service_name"
+          ],
+          "query": [
+            {
+              "key": "tag",
+              "value": "primary"
+            }
+          ],
+          "variable": [
+            {
+              "key": "service_name",
+              "value": "geolocation-service"
+            }
+          ]
+        }
+      },
+      "response": []
+    },
+    {
+      "name": "catalog services - get list",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{base_url}}/v1/catalog/services",
+          "host": [
+            "{{base_url}}"
+          ],
+          "path": [
+            "v1",
+            "catalog",
+            "services"
+          ]
+        }
+      },
+      "response": []
+    }
+  ],
+  "event": [
+    {
+      "listen": "prerequest",
+      "script": {
+        "type": "text/javascript",
+        "packages": {},
+        "requests": {},
+        "exec": [
+          ""
+        ]
+      }
+    },
+    {
+      "listen": "test",
+      "script": {
+        "type": "text/javascript",
+        "packages": {},
+        "requests": {},
+        "exec": [
+          ""
+        ]
+      }
+    }
+  ],
+  "variable": [
+    {
+      "key": "base_url",
+      "value": ""
+    }
+  ]
+}

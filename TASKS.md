@@ -53,8 +53,11 @@ Order is the intended implementation order.
 - [x] Tested against a live stack: redaction, 40 KB spooled body truncated, retries, Redis cap + per-db pools, fast sink 10/10, `max_inflight: 1` burst drops with throttled warnings and counters recover
 
 ## 7. Seed scripts (minimal, only what hardening breaks)
-- [ ] `seed/apisix-setup*.sh`, `seed/https_service_register.sh`: source `.env`, use `$APISIX_ADMIN_KEY` instead of the hard-coded key [26]
-- [ ] `seed/consul-seed.sh`: source `.env`, send `X-Consul-Token: $CONSUL_REGISTRAR_TOKEN` [25]
+- [x] `seed/apisix-setup*.sh`, `seed/https_service_register.sh`: source `.env`, use `$APISIX_ADMIN_KEY` instead of the hard-coded key (also in a commented example). Tested: all three run cleanly against the new key [26]
+- [x] `seed/consul-seed.sh`: source `.env`, send `X-Consul-Token: $CONSUL_REGISTRAR_TOKEN` on every call (curl wrapper, header via fd so the token stays off argv) [25]
+- [x] `seed/consul-seed.sh`: `-fail-with-body` → `--fail-with-body` (curl rejected the single-dash form, so the registrations never ran) [25]
+- [x] `service-registrar` policy: `node_prefix ""` read → **write**, needed for `/v1/catalog/register` of external nodes (remote hosts without an agent). Decided with user; trade-off: registrar can edit any node's catalog entry [25]
+- [x] `/v1/agent/reload` in consul-seed.sh stays and gets 403 (needs management token) — accepted
 
 ## 8. Bootstrap & docs
 - [ ] `scripts/up.sh`: create `scp-net` → consul up → Consul ACL init → apisix stack up → etcd auth init → restart apisix [24]

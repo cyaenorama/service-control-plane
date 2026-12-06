@@ -1,0 +1,739 @@
+{
+  "info": {
+    "_postman_id": "cd0d62dd-42d3-4a83-8e19-08d3297541b7",
+    "name": "APISIX API Gateway",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
+    "_exporter_id": "21138199"
+  },
+  "item": [
+    {
+      "name": "plugins - get list",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "x-api-key",
+            "value": "{{admin_api_key}}",
+            "type": "text"
+          }
+        ],
+        "url": {
+          "raw": "{{admin_api_base_url}}/plugins/list",
+          "host": [
+            "{{admin_api_base_url}}"
+          ],
+          "path": [
+            "plugins",
+            "list"
+          ]
+        }
+      },
+      "response": []
+    },
+    {
+      "name": "upstreams - create & update",
+      "request": {
+        "auth": {
+          "type": "noauth"
+        },
+        "method": "PUT",
+        "header": [
+          {
+            "key": "x-api-key",
+            "value": "{{admin_api_key}}"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n    \"name\": \"upstream_indiedev_mock-service\",\n    \"desc\": \"indiedev mock service upstream description\",\n    \"type\": \"roundrobin\",\n    \"scheme\": \"http\",\n    \"pass_host\": \"node\",\n    \"nodes\": {\n        \"192.168.0.106:3001\": 1\n    }\n}\n\n// {\n//     \"name\": \"jsonplaceholder-service-upstream\",\n//     \"desc\": \"jsonplaceholder service upstream description\",\n//     \"type\": \"roundrobin\",\n//     \"scheme\": \"https\",\n//     \"pass_host\": \"node\",\n//     \"nodes\": {\n//         \"jsonplaceholder.typicode.com:443\": 1\n//     }\n//     // \"retries\": 3,\n//     // \"retry_timeout\": 5,\n//     // \"timeout\": {\n//     //     \"connect\": 6,\n//     //     \"send\": 6,\n//     //     \"read\": 6\n//     // }\n//     // \"checks\": {\n//     //     \"active\": {\n//     //         \"type\": \"http\",\n//     //         \"http_path\": \"/health\",\n//     //         \"healthy\": {\n//     //             \"interval\": 5,\n//     //             \"successes\": 2\n//     //         },\n//     //         \"unhealthy\": {\n//     //             \"interval\": 3,\n//     //             \"http_failures\": 3,\n//     //             \"tcp_failures\": 2\n//     //         }\n//     //     }\n//     // }\n// }\n\n\n\n\n",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        },
+        "url": {
+          "raw": "{{admin_api_base_url}}/upstreams/:upstream_id",
+          "host": [
+            "{{admin_api_base_url}}"
+          ],
+          "path": [
+            "upstreams",
+            ":upstream_id"
+          ],
+          "variable": [
+            {
+              "key": "upstream_id",
+              "value": "upstream_indiedev_mock-service"
+            }
+          ]
+        }
+      },
+      "response": []
+    },
+    {
+      "name": "upstreams - get",
+      "request": {
+        "auth": {
+          "type": "noauth"
+        },
+        "method": "GET",
+        "header": [
+          {
+            "key": "x-api-key",
+            "value": "{{admin_api_key}}",
+            "type": "text"
+          }
+        ],
+        "url": {
+          "raw": "{{admin_api_base_url}}/upstreams/:upstream_id",
+          "host": [
+            "{{admin_api_base_url}}"
+          ],
+          "path": [
+            "upstreams",
+            ":upstream_id"
+          ],
+          "variable": [
+            {
+              "key": "upstream_id",
+              "value": "jsonplaceholder-service-upstream"
+            }
+          ]
+        }
+      },
+      "response": []
+    },
+    {
+      "name": "upstreams - get list",
+      "request": {
+        "auth": {
+          "type": "noauth"
+        },
+        "method": "GET",
+        "header": [
+          {
+            "key": "x-api-key",
+            "value": "{{admin_api_key}}",
+            "type": "text"
+          }
+        ],
+        "url": {
+          "raw": "{{admin_api_base_url}}/upstreams",
+          "host": [
+            "{{admin_api_base_url}}"
+          ],
+          "path": [
+            "upstreams"
+          ]
+        }
+      },
+      "response": []
+    },
+    {
+      "name": "upstreams - delete",
+      "request": {
+        "auth": {
+          "type": "noauth"
+        },
+        "method": "DELETE",
+        "header": [
+          {
+            "key": "x-api-key",
+            "value": "{{admin_api_key}}",
+            "type": "text"
+          }
+        ],
+        "url": {
+          "raw": "{{admin_api_base_url}}/upstreams/:upstream_id",
+          "host": [
+            "{{admin_api_base_url}}"
+          ],
+          "path": [
+            "upstreams",
+            ":upstream_id"
+          ],
+          "variable": [
+            {
+              "key": "upstream_id",
+              "value": "upstream_seamless_mock-service"
+            }
+          ]
+        }
+      },
+      "response": []
+    },
+    {
+      "name": "services - create & update",
+      "request": {
+        "auth": {
+          "type": "noauth"
+        },
+        "method": "PUT",
+        "header": [
+          {
+            "key": "x-api-key",
+            "value": "{{admin_api_key}}"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n    \"upstream_id\": \"upstream_indiedev_mock-service\",\n    \"name\": \"service_indiedev_mock-service\",\n    \"desc\": \"indiedev mock service description\",\n    \"enable_websocket\": true,\n    \"plugins\": {}\n}\n\n// {\n//     \"upstream_id\": \"jsonplaceholder-service-upstream\",\n//     \"name\": \"jsonplaceholder-service\",\n//     \"desc\": \"jsonplaceholder service description\",\n//     \"enable_websocket\": true,\n//     \"plugins\": {}\n// }\n\n\n\n\n",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        },
+        "url": {
+          "raw": "{{admin_api_base_url}}/services/:service_id",
+          "host": [
+            "{{admin_api_base_url}}"
+          ],
+          "path": [
+            "services",
+            ":service_id"
+          ],
+          "variable": [
+            {
+              "key": "service_id",
+              "value": "service_indiedev_mock-service"
+            }
+          ]
+        }
+      },
+      "response": []
+    },
+    {
+      "name": "services - get",
+      "request": {
+        "auth": {
+          "type": "noauth"
+        },
+        "method": "GET",
+        "header": [
+          {
+            "key": "x-api-key",
+            "value": "{{admin_api_key}}",
+            "type": "text"
+          }
+        ],
+        "url": {
+          "raw": "{{admin_api_base_url}}/services/:service_id",
+          "host": [
+            "{{admin_api_base_url}}"
+          ],
+          "path": [
+            "services",
+            ":service_id"
+          ],
+          "variable": [
+            {
+              "key": "service_id",
+              "value": "jsonplaceholder-service"
+            }
+          ]
+        }
+      },
+      "response": []
+    },
+    {
+      "name": "services - get list",
+      "request": {
+        "auth": {
+          "type": "noauth"
+        },
+        "method": "GET",
+        "header": [
+          {
+            "key": "x-api-key",
+            "value": "{{admin_api_key}}",
+            "type": "text"
+          }
+        ],
+        "url": {
+          "raw": "{{admin_api_base_url}}/services",
+          "host": [
+            "{{admin_api_base_url}}"
+          ],
+          "path": [
+            "services"
+          ]
+        }
+      },
+      "response": []
+    },
+    {
+      "name": "services - delete",
+      "request": {
+        "auth": {
+          "type": "noauth"
+        },
+        "method": "DELETE",
+        "header": [
+          {
+            "key": "x-api-key",
+            "value": "{{admin_api_key}}",
+            "type": "text"
+          }
+        ],
+        "url": {
+          "raw": "{{admin_api_base_url}}/services/:service_id",
+          "host": [
+            "{{admin_api_base_url}}"
+          ],
+          "path": [
+            "services",
+            ":service_id"
+          ],
+          "variable": [
+            {
+              "key": "service_id",
+              "value": "service_seamless_mock-service"
+            }
+          ]
+        }
+      },
+      "response": []
+    },
+    {
+      "name": "consumer_groups - create & update",
+      "request": {
+        "auth": {
+          "type": "noauth"
+        },
+        "method": "PUT",
+        "header": [
+          {
+            "key": "x-api-key",
+            "value": "{{admin_api_key}}",
+            "type": "text"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n    \"name\": \"consumer-group_seamless_pro-tier\",\n    \"desc\": \"seamless pro subscription applications\",\n    \"plugins\": {}\n    // \"plugins\": {\n    //     \"limit-count\": {\n    //         \"count\": 10,\n    //         \"time_window\": 31536000,\n    //         \"key_type\": \"var_combination\",\n    //         \"key\": \"$consumer_name:$uri\",\n    //         \"rejected_code\": 429\n    //     }\n    // }\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        },
+        "url": {
+          "raw": "{{admin_api_base_url}}/consumer_groups/:consumer_group_id",
+          "host": [
+            "{{admin_api_base_url}}"
+          ],
+          "path": [
+            "consumer_groups",
+            ":consumer_group_id"
+          ],
+          "variable": [
+            {
+              "key": "consumer_group_id",
+              "value": "consumer-group_seamless_pro-tier"
+            }
+          ]
+        }
+      },
+      "response": []
+    },
+    {
+      "name": "consumer_groups - get",
+      "request": {
+        "auth": {
+          "type": "noauth"
+        },
+        "method": "GET",
+        "header": [
+          {
+            "key": "x-api-key",
+            "value": "{{admin_api_key}}",
+            "type": "text"
+          }
+        ],
+        "url": {
+          "raw": "{{admin_api_base_url}}/consumer_groups/:consumer_group_id",
+          "host": [
+            "{{admin_api_base_url}}"
+          ],
+          "path": [
+            "consumer_groups",
+            ":consumer_group_id"
+          ],
+          "variable": [
+            {
+              "key": "consumer_group_id",
+              "value": "consumer-group_seamless_pro-tier"
+            }
+          ]
+        }
+      },
+      "response": []
+    },
+    {
+      "name": "consumer_groups - get list",
+      "request": {
+        "auth": {
+          "type": "noauth"
+        },
+        "method": "GET",
+        "header": [
+          {
+            "key": "x-api-key",
+            "value": "{{admin_api_key}}",
+            "type": "text"
+          }
+        ],
+        "url": {
+          "raw": "{{admin_api_base_url}}/consumer_groups",
+          "host": [
+            "{{admin_api_base_url}}"
+          ],
+          "path": [
+            "consumer_groups"
+          ]
+        }
+      },
+      "response": []
+    },
+    {
+      "name": "consumer_groups - delete",
+      "request": {
+        "auth": {
+          "type": "noauth"
+        },
+        "method": "DELETE",
+        "header": [
+          {
+            "key": "x-api-key",
+            "value": "{{admin_api_key}}",
+            "type": "text"
+          }
+        ],
+        "url": {
+          "raw": "{{admin_api_base_url}}/consumer_groups/:consumer_group_id",
+          "host": [
+            "{{admin_api_base_url}}"
+          ],
+          "path": [
+            "consumer_groups",
+            ":consumer_group_id"
+          ],
+          "variable": [
+            {
+              "key": "consumer_group_id",
+              "value": "consumer-group_seamless_pro-tier"
+            }
+          ]
+        }
+      },
+      "response": []
+    },
+    {
+      "name": "consumers - create & update",
+      "request": {
+        "auth": {
+          "type": "noauth"
+        },
+        "method": "PUT",
+        "header": [
+          {
+            "key": "x-api-key",
+            "value": "{{admin_api_key}}",
+            "type": "text"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n    \"name\": \"consumer-group_seamless_pro-tier\",\n    \"desc\": \"seamless pro subscription applications\",\n    \"plugins\": {}\n    // \"plugins\": {\n    //     \"limit-count\": {\n    //         \"count\": 10,\n    //         \"time_window\": 31536000,\n    //         \"key_type\": \"var_combination\",\n    //         \"key\": \"$consumer_name:$uri\",\n    //         \"rejected_code\": 429\n    //     }\n    // }\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        },
+        "url": {
+          "raw": "{{admin_api_base_url}}/consumers/:consumer_group_id",
+          "host": [
+            "{{admin_api_base_url}}"
+          ],
+          "path": [
+            "consumers",
+            ":consumer_group_id"
+          ],
+          "variable": [
+            {
+              "key": "consumer_group_id",
+              "value": "consumer_seamless_pro-tier"
+            }
+          ]
+        }
+      },
+      "response": []
+    },
+    {
+      "name": "consumers - get",
+      "request": {
+        "auth": {
+          "type": "noauth"
+        },
+        "method": "GET",
+        "header": [
+          {
+            "key": "x-api-key",
+            "value": "{{admin_api_key}}",
+            "type": "text"
+          }
+        ],
+        "url": {
+          "raw": "{{admin_api_base_url}}/consumers/:consumer_group_id",
+          "host": [
+            "{{admin_api_base_url}}"
+          ],
+          "path": [
+            "consumers",
+            ":consumer_group_id"
+          ],
+          "variable": [
+            {
+              "key": "consumer_group_id",
+              "value": "consumer_seamless_pro-tier"
+            }
+          ]
+        }
+      },
+      "response": []
+    },
+    {
+      "name": "consumers - get list",
+      "request": {
+        "auth": {
+          "type": "noauth"
+        },
+        "method": "GET",
+        "header": [
+          {
+            "key": "x-api-key",
+            "value": "{{admin_api_key}}",
+            "type": "text"
+          }
+        ],
+        "url": {
+          "raw": "{{admin_api_base_url}}/consumers",
+          "host": [
+            "{{admin_api_base_url}}"
+          ],
+          "path": [
+            "consumers"
+          ]
+        }
+      },
+      "response": []
+    },
+    {
+      "name": "consumers - delete",
+      "request": {
+        "auth": {
+          "type": "noauth"
+        },
+        "method": "DELETE",
+        "header": [
+          {
+            "key": "x-api-key",
+            "value": "{{admin_api_key}}",
+            "type": "text"
+          }
+        ],
+        "url": {
+          "raw": "{{admin_api_base_url}}/consumers/:consumer_group_id",
+          "host": [
+            "{{admin_api_base_url}}"
+          ],
+          "path": [
+            "consumers",
+            ":consumer_group_id"
+          ],
+          "variable": [
+            {
+              "key": "consumer_group_id",
+              "value": "consumer_seamless_pro-tier"
+            }
+          ]
+        }
+      },
+      "response": []
+    },
+    {
+      "name": "routes - create & update",
+      "request": {
+        "auth": {
+          "type": "noauth"
+        },
+        "method": "PUT",
+        "header": [
+          {
+            "key": "x-api-key",
+            "value": "{{admin_api_key}}"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n    \"service_id\": \"service_indiedev_mock-service\",\n    \"name\": \"route_indiedev_mock-service\",\n    \"desc\": \"indiedev mock service route description\",\n    \"methods\": [\n        \"HEAD\",\n        \"OPTIONS\",\n        \"GET\",\n        \"POST\",\n        \"PUT\",\n        \"PATCH\",\n        \"DELETE\"\n    ],\n    \"uri\": \"/indiedev/mock-service/*\",\n    // \"uris\": [\n    //     \"/indiedev/mock-service\",\n    //     \"/indiedev/mock-service/*\"\n    // ],\n    \"plugins\": {\n        \"proxy-rewrite\": {\n            \"regex_uri\": [\n                // \"^/indiedev/mock-service/?(.*)$\",\n                \"^/indiedev/mock-service/(.*)\",\n                \"/$1\"\n            ]\n        }\n        // \"key-auth\": {\n        //     \"header\": \"x-api-key\"\n        // }\n        // \"forward-auth\": {\n        //     \"uri\": \"http://192.168.0.106:4001/auth/validate\",\n        //     \"request_headers\": [\n        //         \"X-Api-Key\",\n        //         \"Authorization\"\n        //     ],\n        //     \"upstream_headers\": [\n        //         \"X-User-Id\",\n        //         \"X-Consumer-Id\",\n        //         \"X-Resource-Id\"\n        //     ],\n        //     \"client_headers\": [\n        //         \"X-Forward-Auth\"\n        //     ],\n        //     \"timeout\": 3000,\n        //     \"ssl_verify\": true\n        // },\n        // \"sync-http-logger\": {\n        //     \"uri\": \"https://7f0d6e1005594cd3a4acd47db9c68e28.api.mockbin.io\"\n        // }\n        // \"sync-redis-logger\": {\n        //     \"redis_host\": \"192.168.0.106\",\n        //     \"redis_port\": 6379,\n        //     \"key\": \"__apisix:logger\"\n        // }\n        // \"async-http-logger\": {\n        //     \"uri\": \"https://7f0d6e1005594cd3a4acd47db9c68e28.api.mockbin.io\",\n        //     \"include_req_headers\": true,\n        //     \"include_resp_headers\": true,\n        //     \"include_req_body\": true,\n        //     \"include_resp_body\": true\n        // }\n    }\n}\n\n// {\n//     \"service_id\": \"jsonplaceholder-service\",\n//     \"name\": \"jsonplaceholder-service-route\",\n//     \"desc\": \"jsonplaceholder service route description\",\n//     \"methods\": [\n//         \"HEAD\",\n//         \"OPTIONS\",\n//         \"GET\",\n//         \"POST\",\n//         \"PUT\",\n//         \"PATCH\",\n//         \"DELETE\"\n//     ],\n//     \"uris\": [\n//         \"/jsonplaceholder-service\",\n//         \"/jsonplaceholder-service/*\"\n//     ],\n//     \"plugins\": {\n//         \"proxy-rewrite\": {\n//             \"regex_uri\": [\n//                 \"^/jsonplaceholder-service/?(.*)$\",\n//                 \"/$1\"\n//             ]\n//         }\n//     }\n// }",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        },
+        "url": {
+          "raw": "{{admin_api_base_url}}/routes/:route_id",
+          "host": [
+            "{{admin_api_base_url}}"
+          ],
+          "path": [
+            "routes",
+            ":route_id"
+          ],
+          "variable": [
+            {
+              "key": "route_id",
+              "value": "route_indiedev_mock-service"
+            }
+          ]
+        }
+      },
+      "response": []
+    },
+    {
+      "name": "routes - get",
+      "request": {
+        "auth": {
+          "type": "noauth"
+        },
+        "method": "GET",
+        "header": [
+          {
+            "key": "x-api-key",
+            "value": "{{admin_api_key}}",
+            "type": "text"
+          }
+        ],
+        "url": {
+          "raw": "{{admin_api_base_url}}/routes/:route_id",
+          "host": [
+            "{{admin_api_base_url}}"
+          ],
+          "path": [
+            "routes",
+            ":route_id"
+          ],
+          "variable": [
+            {
+              "key": "route_id",
+              "value": "jsonplaceholder-service-route"
+            }
+          ]
+        }
+      },
+      "response": []
+    },
+    {
+      "name": "routes - get list",
+      "request": {
+        "auth": {
+          "type": "noauth"
+        },
+        "method": "GET",
+        "header": [
+          {
+            "key": "x-api-key",
+            "value": "{{admin_api_key}}",
+            "type": "text"
+          }
+        ],
+        "url": {
+          "raw": "{{admin_api_base_url}}/routes",
+          "host": [
+            "{{admin_api_base_url}}"
+          ],
+          "path": [
+            "routes"
+          ]
+        }
+      },
+      "response": []
+    },
+    {
+      "name": "routes - delete",
+      "request": {
+        "auth": {
+          "type": "noauth"
+        },
+        "method": "DELETE",
+        "header": [
+          {
+            "key": "x-api-key",
+            "value": "{{admin_api_key}}",
+            "type": "text"
+          }
+        ],
+        "url": {
+          "raw": "{{admin_api_base_url}}/routes/:route_id",
+          "host": [
+            "{{admin_api_base_url}}"
+          ],
+          "path": [
+            "routes",
+            ":route_id"
+          ],
+          "variable": [
+            {
+              "key": "route_id",
+              "value": "route_seamless_mock-service"
+            }
+          ]
+        }
+      },
+      "response": []
+    }
+  ],
+  "event": [
+    {
+      "listen": "prerequest",
+      "script": {
+        "type": "text/javascript",
+        "packages": {},
+        "requests": {},
+        "exec": [
+          ""
+        ]
+      }
+    },
+    {
+      "listen": "test",
+      "script": {
+        "type": "text/javascript",
+        "packages": {},
+        "requests": {},
+        "exec": [
+          ""
+        ]
+      }
+    }
+  ],
+  "variable": [
+    {
+      "key": "admin_api_key",
+      "value": ""
+    },
+    {
+      "key": "admin_api_base_url",
+      "value": ""
+    },
+    {
+      "key": "consumer_api_base_url",
+      "value": ""
+    }
+  ]
+}

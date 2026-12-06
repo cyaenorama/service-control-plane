@@ -7,6 +7,7 @@
 #   consul-agent       CONSUL_AGENT_TOKEN         the Consul server itself (node registration)
 #   apisix-discovery   CONSUL_APISIX_TOKEN        APISIX consul discovery (read-only)
 #   service-registrar  CONSUL_REGISTRAR_TOKEN     seed/consul-seed.sh, self-registering services
+#                                                 (service + node write, for external-node catalog registration)
 #
 # The ACL system itself is bootstrapped by Consul from CONSUL_MGMT_TOKEN
 # (acl.tokens.initial_management), which this script uses to authenticate.
@@ -119,12 +120,14 @@ node_prefix "" {
   policy = "read"
 }'
 
-ensure_policy service-registrar "Register/deregister services (seed scripts, self-registering services)" '
+# node write: services on remote hosts without a Consul agent are registered
+# through /v1/catalog/register on an external node, which needs node:write.
+ensure_policy service-registrar "Register/deregister services and external nodes (seed scripts, self-registering services)" '
 service_prefix "" {
   policy = "write"
 }
 node_prefix "" {
-  policy = "read"
+  policy = "write"
 }'
 
 ensure_token CONSUL_AGENT_TOKEN "Agent token for $NODE_NAME" consul-agent
