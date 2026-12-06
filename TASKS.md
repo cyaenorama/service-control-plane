@@ -66,12 +66,14 @@ Order is the intended implementation order.
 
 ## 9. Verification (see PLANS.md → Verification)
 - [x] Old `../api-gateway` stack and its volumes removed (`down -v` observed at 2026-12-06 20:26, done outside this session; `scp-net` network created during task 2)
-- [ ] `docker compose config` on both files; Lua syntax check on plugins
-- [ ] All containers healthy; no `failed to load plugin` in logs
-- [ ] Control API `/v1/schema` lists the 3 custom plugins
-- [ ] Admin API: old default key → 401, `.env` key → 200
-- [ ] etcd without creds → auth error; APISIX still works
-- [ ] Consul without token → denied; `seed/consul-seed.sh` with registrar token → services registered; route with `discovery_type: consul` proxies correctly
-- [ ] `seed/*.sh` run cleanly against the new admin key
-- [ ] Logger checks: latency fields, redaction, large body, Redis `LRANGE`, backpressure drops under load
-- [ ] Effective `nginx.conf` contains the moved settings
+- [x] `docker compose config` on both files; Lua syntax check on plugins
+- [x] All containers healthy; no `failed to load plugin` in logs
+- [x] Control API `/v1/schema` lists the 3 custom plugins
+- [x] Admin API: old default key → 401, `.env` key → 200
+- [x] etcd without creds → auth error; APISIX still works
+- [x] Consul without token → denied; `seed/consul-seed.sh` with registrar token → services registered; route with `discovery_type: consul` proxies correctly
+- [x] `seed/*.sh` run cleanly against the new admin key
+- [x] Logger checks: latency fields, redaction, large body, Redis `LRANGE`, backpressure drops under load
+- [x] Effective `nginx.conf` contains the moved settings
+
+Verified 2026-12-06 on the real `consul` / `apisix` projects (started with `scripts/up.sh`), 52 checks, all passing. Test routes, Consul registration and helper containers (`verify-*`) removed afterwards; the stack was left running with the seed data (routes `authnz-service-route`, `geolocation-service-route` (forward-auth variant), `jsonplaceholder-service-route`; Consul services `geolocation-service`, `user-service`).
