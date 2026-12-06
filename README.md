@@ -45,6 +45,7 @@ When it finishes, it prints the URLs. Then add the example routes and services:
 ```bash
 ./seed/apisix-setup.sh      # upstreams, services and routes through the Admin API
 ./seed/consul-seed.sh       # example service registrations in Consul
+./seed/apisix-seed.sh       # routes to services discovered through Consul (run after consul-seed.sh)
 ```
 
 ### Stop
