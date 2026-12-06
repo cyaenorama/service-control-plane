@@ -26,10 +26,10 @@ Order is the intended implementation order.
 - [x] Least-privilege agent token `CONSUL_AGENT_TOKEN` (policy `consul-agent`: write own node, read services) instead of reusing the management token [17]
 
 ## 4. APISIX compose
-- [ ] Plugin mount `./custom_plugins` → `./apisix_custom_plugins` [1]
-- [ ] Remove `APISIX_ADMIN_API_VERSION`, `APISIX_LOG_LEVEL`; pass secrets from `.env` [7, 14]
-- [ ] Ports: bind `9180`, `9091`, `9092` to `127.0.0.1`; keep `9080`, `9443` public [15, 18]
-- [ ] Healthcheck on control API `/v1/healthcheck`; `depends_on: etcd: condition: service_healthy` [22]
+- [x] Plugin mount `./custom_plugins` → `./apisix_custom_plugins` [1]
+- [x] Remove `APISIX_ADMIN_API_VERSION`, `APISIX_LOG_LEVEL`; pass secrets from `.env` [7, 14]
+- [x] Ports: bind `9180`, `9091`, `9092` to `127.0.0.1`; keep `9080`, `9443` public [15, 18]
+- [x] Healthcheck on status API `/status/ready` (added `apisix.status` 127.0.0.1:7085 to config.yaml; bash `/dev/tcp` since the image has no curl/wget); `depends_on: etcd: condition: service_healthy`. Note: readiness only reflects the initial config sync — losing etcd later keeps it 200 [22]
 
 ## 5. APISIX config (`apisix_conf/apisix.config.yaml`)
 - [ ] Move `logs.*` → `nginx_config.error_log_level`, `nginx_config.http.access_log`, `access_log_format` (+ `access_log_format_escape: json`) [4]

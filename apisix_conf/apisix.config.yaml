@@ -21,6 +21,11 @@ apisix:
   control:
     ip: "0.0.0.0"
     port: 9092
+  # Status API (/status, /status/ready) for the container healthcheck.
+  # Container-local only; not published.
+  status:
+    ip: "127.0.0.1"
+    port: 7085
 
 deployment:
   role: "traditional" # or "data_plane" / "control_plane"

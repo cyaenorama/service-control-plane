@@ -25,6 +25,9 @@ docker compose -f docker-compose-apisix.yaml logs -f apisix   # look for "failed
 # Lua syntax check of a plugin inside the APISIX container
 docker compose -f docker-compose-apisix.yaml exec apisix luajit -bl /opt/apisix/plugins/<name>.lua > /dev/null
 
+# Readiness (container-local status API; image has no curl, use bash /dev/tcp)
+docker compose -f docker-compose-apisix.yaml exec apisix bash -c 'exec 3<>/dev/tcp/127.0.0.1/7085; printf "GET /status/ready HTTP/1.0\r\n\r\n" >&3; cat <&3'
+
 # Which plugins actually loaded (Control API, no auth)
 curl -s localhost:9092/v1/schema | jq '.plugins | keys'
 

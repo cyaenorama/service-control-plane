@@ -3,35 +3,49 @@ name: apisix
 services:
   apisix:
     image: apache/apisix:3.21.0-ubuntu
-    # container_name: apisix
     restart: unless-stopped
     volumes:
       - ./apisix_conf/apisix.config.yaml:/usr/local/apisix/conf/config.yaml:ro
-      - ./custom_plugins:/opt/apisix/plugins:ro
+      # Resolved as apisix.plugins.<name> via apisix.extra_lua_path "/opt/?.lua".
+      - ./apisix_custom_plugins:/opt/apisix/plugins:ro
       - apisix-data:/usr/local/apisix/data
     environment:
+      # Read natively by APISIX; overrides deployment.etcd.host in config.yaml.
       APISIX_DEPLOYMENT_ETCD_HOST: '["http://etcd:2379"]'
-      APISIX_ADMIN_API_VERSION: v1
-      APISIX_LOG_LEVEL: warn
+      # Secrets from .env, referenced in config.yaml as ${{NAME}}.
+      APISIX_ADMIN_KEY: ${APISIX_ADMIN_KEY:?set APISIX_ADMIN_KEY in .env}
+      APISIX_VIEWER_KEY: ${APISIX_VIEWER_KEY:?set APISIX_VIEWER_KEY in .env}
+      ETCD_APISIX_PASSWORD: ${ETCD_APISIX_PASSWORD:?set ETCD_APISIX_PASSWORD in .env}
+      CONSUL_APISIX_TOKEN: ${CONSUL_APISIX_TOKEN:?set CONSUL_APISIX_TOKEN in .env}
     ports:
-      - 9180:9180
+      # Gateway traffic (public).
       - 9080:9080
-      - 9091:9091
       - 9443:9443
-      - 9092:9092
+      # Admin API + dashboard, Prometheus metrics, Control API: host only.
+      - 127.0.0.1:9180:9180
+      - 127.0.0.1:9091:9091
+      - 127.0.0.1:9092:9092
     networks:
       - scp
-    # healthcheck:
-    #   test: ["CMD", "curl", "-f", "http://localhost:9180/apisix/admin/services"]
-    #   interval: 15s
-    #   timeout: 5s
-    #   retries: 5
-    # ulimits:
-    #   nofile:
-    #     soft: 2048
-    #     hard: 2048
+    # /status/ready (apisix.status in config.yaml, container-local port 7085)
+    # returns 200 once every worker has loaded its config from etcd and service
+    # discovery is ready. The image has no curl/wget, so bash /dev/tcp is used.
+    healthcheck:
+      test:
+        - CMD
+        - bash
+        - -c
+        - >-
+          exec 3<>/dev/tcp/127.0.0.1/7085 &&
+          printf 'GET /status/ready HTTP/1.0\r\nHost: localhost\r\n\r\n' >&3 &&
+          head -n1 <&3 | grep -q ' 200 '
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
     depends_on:
-      - etcd
+      etcd:
+        condition: service_healthy
 
   etcd:
     image: quay.io/coreos/etcd:v3.7.0
