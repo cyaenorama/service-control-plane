@@ -32,8 +32,12 @@ set +a
 # etcdctl runs inside the etcd container. Credentials are handed over as
 # environment variables of this process (`-e NAME` without a value), and new
 # passwords via stdin, so no secret appears on a command line.
+# The etcd container sets ETCDCTL_USER/PASSWORD for its healthcheck; empty
+# values override them so these calls really are anonymous (etcdctl warns about
+# the empty variables; that line is filtered out).
 ctl_anon() {
-    "${COMPOSE[@]}" exec -T etcd /usr/local/bin/etcdctl "$@"
+    "${COMPOSE[@]}" exec -T -e ETCDCTL_USER= -e ETCDCTL_PASSWORD= etcd /usr/local/bin/etcdctl "$@" \
+        2> >(grep -v 'unrecognized environment variable' >&2)
 }
 ctl_root() {
     ETCDCTL_USER=root ETCDCTL_PASSWORD="$ETCD_ROOT_PASSWORD" \
@@ -44,12 +48,12 @@ ctl_apisix() {
         "${COMPOSE[@]}" exec -T -e ETCDCTL_USER -e ETCDCTL_PASSWORD etcd /usr/local/bin/etcdctl "$@"
 }
 
-if ! "${COMPOSE[@]}" ps --status running --services 2>/dev/null | grep -qx etcd; then
+if ! grep -qx etcd <<<"$("${COMPOSE[@]}" ps --status running --services 2>/dev/null)"; then
     echo "error: etcd service is not running (docker compose -f docker-compose-apisix.yaml up -d etcd)" >&2
     exit 1
 fi
 
-if ctl_anon auth status 2>/dev/null | grep -q 'Authentication Status: true'; then
+if grep -q 'Authentication Status: true' <<<"$(ctl_anon auth status 2>/dev/null)"; then
     auth_enabled=true
     ctl=ctl_root
     if ! ctl_root user get root >/dev/null 2>&1; then
@@ -88,7 +92,7 @@ ensure_role() {
 # grant_role USER ROLE: no-op if the user already has the role.
 grant_role() {
     local user=$1 role=$2
-    if $ctl user get "$user" | grep -qE "^Roles:.*\b${role}\b"; then
+    if grep -qE "^Roles:.*\b${role}\b" <<<"$($ctl user get "$user")"; then
         echo "user $user: already has role $role"
     else
         $ctl user grant-role "$user" "$role" >/dev/null

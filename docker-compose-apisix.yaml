@@ -46,6 +46,13 @@ services:
     depends_on:
       etcd:
         condition: service_healthy
+    # Access and error logs go to stdout/stderr; rotate them here
+    # (the log-rotate plugin would break the image's /dev/stdout symlinks).
+    logging:
+      driver: json-file
+      options:
+        max-size: "50m"
+        max-file: "7"
 
   etcd:
     image: quay.io/coreos/etcd:v3.7.0
@@ -63,8 +70,14 @@ services:
       - 127.0.0.1:2379:2379
     networks:
       - scp
+    # Credentials for the healthcheck's etcdctl. Once auth is on, etcd 3.7 rejects
+    # anonymous calls ("user name is empty"); while auth is still off, etcdctl
+    # falls back to anonymous, so this works before and after init-etcd-auth.sh.
+    # Uses the apisix user: anyone inside this container can read the data dir anyway.
+    environment:
+      ETCDCTL_USER: apisix
+      ETCDCTL_PASSWORD: ${ETCD_APISIX_PASSWORD:?set ETCD_APISIX_PASSWORD in .env}
     # Image is distroless (no shell), so the exec form is required.
-    # With auth enabled, etcdctl still reports healthy (permission denied counts as reachable).
     healthcheck:
       test: ["CMD", "/usr/local/bin/etcdctl", "endpoint", "health"]
       interval: 10s

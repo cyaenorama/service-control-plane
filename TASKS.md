@@ -32,14 +32,16 @@ Order is the intended implementation order.
 - [x] Healthcheck on status API `/status/ready` (added `apisix.status` 127.0.0.1:7085 to config.yaml; bash `/dev/tcp` since the image has no curl/wget); `depends_on: etcd: condition: service_healthy`. Note: readiness only reflects the initial config sync — losing etcd later keeps it 200 [22]
 
 ## 5. APISIX config (`apisix_conf/apisix.config.yaml`)
-- [ ] Move `logs.*` → `nginx_config.error_log_level`, `nginx_config.http.access_log`, `access_log_format` (+ `access_log_format_escape: json`) [4]
-- [ ] Move `upstream.keepalive_*` → `nginx_config.http.upstream.*`; `client_max_body_size` → `nginx_config.http` [4]
-- [ ] Delete ignored keys: `dns`, `cache`, `security`, `node_status`, `config_center`, top-level `enable_heartbeat` / `enable_reuseport`, `upstream.*_timeout`, `apisix.enable_heartbeat`, `etcd.keepalive`, `role_control_plane`, `role_data_plane` [5]
-- [ ] Add `log-rotate` to `plugins` [6]
-- [ ] Fix misplaced comment on `extra_lua_path` [7]
-- [ ] Admin keys → `${{APISIX_ADMIN_KEY}}` / `${{APISIX_VIEWER_KEY}}`; `allow_admin` → loopback + private ranges [14, 15]
-- [ ] `deployment.etcd.user` / `password` from env [16]
-- [ ] Enable `discovery.consul` → `http://consul:8500`, `token: ${{CONSUL_APISIX_TOKEN}}`, remove `8600` and hard-coded IP [2, 17, 19]
+- [x] Move `logs.*` → `nginx_config.error_log_level`, `nginx_config.http.access_log`, `access_log_format` (+ `access_log_format_escape: json`); `request_id` now from `$apisix_request_id` (`$http_x_request_id` was empty unless the client sent the header) [4]
+- [x] Move `upstream.keepalive_*` → `nginx_config.http.upstream.*`; `client_max_body_size` → `nginx_config.http` [4]
+- [x] Delete ignored keys: `dns`, `cache`, `security`, `node_status`, `config_center`, top-level `enable_heartbeat` / `enable_reuseport`, `upstream.*_timeout`, `apisix.enable_heartbeat`, `etcd.keepalive`, `role_control_plane`, `role_data_plane` [5]
+- [x] ~~Add `log-rotate` to `plugins`~~ → not enabled: the image symlinks `logs/access.log` / `error.log` to `/dev/stdout` / `/dev/stderr`, and log-rotate would replace those with real files. Rotation via Docker `logging` (json-file, 50m × 7) on the apisix service instead; `plugin_attr.log-rotate` removed [6]
+- [x] Fix misplaced comment on `extra_lua_path` [7]
+- [x] Admin keys → `${{APISIX_ADMIN_KEY}}` / `${{APISIX_VIEWER_KEY}}`; `allow_admin` → loopback + private ranges [14, 15]
+- [x] `deployment.etcd.user` / `password` from env [16]
+- [x] Enable `discovery.consul` → `http://consul:8500`, `token: ${{CONSUL_APISIX_TOKEN}}`, remove `8600` and hard-coded IP. Tested end to end: route with `discovery_type: consul` proxies [2, 17, 19]
+- [x] Found while testing: etcd healthcheck failed once auth was on (etcd 3.7 rejects anonymous calls with "user name is empty") → etcd container gets `ETCDCTL_USER/PASSWORD` (apisix user); `init-etcd-auth.sh` clears them for its anonymous calls [16, 22]
+- [x] Found while testing: piped `grep -q` under `pipefail` (SC2337) could make checks fail spuriously → here-strings in both init scripts
 
 ## 6. Custom plugins
 - [ ] Pick unique unused priorities for all three (grep `/usr/local/apisix/apisix/plugins` first) [11]
@@ -55,7 +57,7 @@ Order is the intended implementation order.
 
 ## 8. Bootstrap & docs
 - [ ] `scripts/up.sh`: create `scp-net` → consul up → Consul ACL init → apisix stack up → etcd auth init → restart apisix [24]
-- [ ] README: prerequisites, `.env` setup, `scripts/up.sh`, ports table, how to register local vs remote services (reachability for Consul health checks, `scp-net`, registrar token) [24, 25]
+- [ ] README: prerequisites, `.env` setup, `scripts/up.sh`, ports table, how to register local vs remote services (reachability for Consul health checks, `scp-net`, registrar token, **register IP addresses — APISIX does not resolve hostnames from discovery**) [24, 25]
 
 ## 9. Verification (see PLANS.md → Verification)
 - [x] Old `../api-gateway` stack and its volumes removed (`down -v` observed at 2026-12-06 20:26, done outside this session; `scp-net` network created during task 2)

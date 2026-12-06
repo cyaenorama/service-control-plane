@@ -48,7 +48,7 @@ consul_cli() {
     cexec consul consul "$@"
 }
 
-if ! "${COMPOSE[@]}" ps --status running --services 2>/dev/null | grep -qx consul; then
+if ! grep -qx consul <<<"$("${COMPOSE[@]}" ps --status running --services 2>/dev/null)"; then
     echo "error: consul service is not running (docker compose -f docker-compose-consul.yaml up -d consul)" >&2
     exit 1
 fi
@@ -139,9 +139,9 @@ if [[ $anon != "{}" ]]; then
     exit 1
 fi
 export TOKEN_SECRET="$CONSUL_APISIX_TOKEN"
-if ! cexec -e TOKEN_SECRET consul sh -c \
-    'curl -fsS -H "X-Consul-Token: $TOKEN_SECRET" http://127.0.0.1:8500/v1/catalog/services' \
-    | grep -q '"consul"'; then
+services=$(cexec -e TOKEN_SECRET consul sh -c \
+    'curl -fsS -H "X-Consul-Token: $TOKEN_SECRET" http://127.0.0.1:8500/v1/catalog/services') || services=""
+if ! grep -q '"consul"' <<<"$services"; then
     echo "error: APISIX token cannot list services" >&2
     exit 1
 fi

@@ -1,22 +1,21 @@
-# discovery:
-#   consul:
-#     servers:                      # make sure service name is unique in these consul servers
-#       - "http://172.21.0.2:8500"   # `http://172.21.0.2:8500` and `http://172.21.0.2:8600` are different clusters
-#       - "http://172.21.0.2:8600"   # `consul` service is default skip service
-#     timeout:
-#       connect: 1000               # default 2000 ms
-#       read: 1000                  # default 2000 ms
-#       wait: 60                    # default 60 sec
-#     weight: 1                     # default 1
-#     fetch_interval: 5             # default 3 sec, only take effect for keepalive: false way
-#     keepalive: true               # default true, use the long pull way to query consul servers
+# APISIX 3.21 configuration (mounted at /usr/local/apisix/conf/config.yaml).
+#
+# APISIX does not reject unknown keys: a misplaced key is silently ignored.
+# Check the effective result in the rendered /usr/local/apisix/conf/nginx.conf.
+# Defaults: apisix/cli/config.lua inside the image.
+#
+# "${{NAME}}" is replaced with the environment variable NAME at startup; the
+# secrets are passed from .env by docker-compose-apisix.yaml. Keep them quoted
+# so they always stay strings.
 
 apisix:
-  # Node name/identifier for this APISIX instance
-  extra_lua_path: "/opt/?.lua"
   node_listen: 9080
-  enable_heartbeat: true
   enable_ipv6: false
+  # Custom plugins are mounted at /opt/apisix/plugins and resolved as
+  # apisix.plugins.<name> through this path.
+  extra_lua_path: "/opt/?.lua"
+  # Control API (/v1/schema, /v1/healthcheck, ...) has no auth: published on
+  # 127.0.0.1 only by docker-compose-apisix.yaml.
   enable_control: true
   control:
     ip: "0.0.0.0"
@@ -26,61 +25,60 @@ apisix:
   status:
     ip: "127.0.0.1"
     port: 7085
+  # No dns_resolver: APISIX uses the container's resolv.conf (Docker DNS),
+  # which is what resolves service names like `etcd` and `consul`.
 
 deployment:
-  role: "traditional" # or "data_plane" / "control_plane"
+  role: traditional
   role_traditional:
-    enable: true
-    # For control plane config
     config_provider: etcd
 
-  role_control_plane:
-    enable: true
-    # For control plane config
-    config_provider: etcd
-
-  role_data_plane:
-    enable: true
-    # For control plane config
-    config_provider: etcd
-
-  # Admin API
   admin:
-    allow_admin: # https://nginx.org/en/docs/http/ngx_http_access_module.html#allow
-      - 0.0.0.0/0 # We need to restrict ip access rules for security. 0.0.0.0/0 is for test.
-
-    # Enable embedded APISIX Dashboard
+    # Admin API + embedded dashboard on :9180. Published on 127.0.0.1 only;
+    # from the host, requests arrive from the Docker bridge gateway (172.x).
+    allow_admin:
+      - 127.0.0.0/8
+      - 10.0.0.0/8
+      - 172.16.0.0/12
+      - 192.168.0.0/16
     enable_admin_ui: true
-
-    # Admin API key (for security - optional)
-    # Change this to a strong value in production
     admin_key_required: true
     admin_key:
       - name: "admin"
-        key: edd1c9f034335f136f87ad84b625c8f1
-        role: admin # admin: manage all configuration data
+        key: "${{APISIX_ADMIN_KEY}}"
+        role: admin # manage all configuration data
       - name: "viewer"
-        key: 4054f7cf07e344346cd3f287985e76a2
-        role: viewer
+        key: "${{APISIX_VIEWER_KEY}}"
+        role: viewer # read-only
 
-  # ETCD configuration (for distributed config storage)
   etcd:
-    # ETCD endpoints
+    # Overridden by APISIX_DEPLOYMENT_ETCD_HOST (docker-compose-apisix.yaml).
     host:
       - "http://etcd:2379"
-
-    # ETCD key prefix
     prefix: "/apisix"
-
-    # Connection timeout
     timeout: 30
+    # etcd user with readwrite on /apisix only (scripts/init-etcd-auth.sh).
+    user: "apisix"
+    password: "${{ETCD_APISIX_PASSWORD}}"
 
-    # Keepalive settings
-    keepalive:
-      idle_timeout: 5
-      max_requests: 100
+# Service discovery: upstreams with `discovery_type: consul` and
+# `service_name: <consul service>` resolve their nodes from Consul.
+discovery:
+  consul:
+    servers:
+      - "http://consul:8500"
+    # Read-only token (policy apisix-discovery, scripts/init-consul-acl.sh).
+    token: "${{CONSUL_APISIX_TOKEN}}"
+    # Long-poll Consul for changes instead of fetching every fetch_interval.
+    keepalive: true
+    timeout:
+      connect: 2000 # ms
+      read: 2000    # ms
+      wait: 60      # s, blocking-query wait
+    weight: 1       # node weight for discovered instances
 
-# Plugin list - which plugins are available, only enabled plugins will be loaded
+# Plugin list - which plugins are available, only enabled plugins will be loaded.
+# This list replaces APISIX's default list: anything not listed is disabled.
 plugins:
   - real-ip
   # - ai
@@ -157,6 +155,9 @@ plugins:
   # - http-dubbo
   # - public-api
   - prometheus
+  # log-rotate stays off: in this image logs/access.log and logs/error.log are
+  # symlinks to /dev/stdout and /dev/stderr, and rotating would replace them
+  # with real files. Docker rotates the logs instead (see docker-compose-apisix.yaml).
   # - datadog
   # - lago
   # - loki-logger
@@ -190,74 +191,27 @@ plugins:
   - sync-redis-logger
   - async-http-logger
 
-# Plugin attributes configuration
 plugin_attr:
-  # Log rotation settings
-  log-rotate:
-    interval: 86400 # 24 # Rotate logs daily (seconds)
-    max_kept: 7 # Keep 7 days of logs
-    enable_compression: true
-
-  # Request validation plugin
-  # request-validation:
-  #   spec_version: "v202112"
-
-  # Prometheus plugin
   prometheus:
     export_addr:
-      ip: "0.0.0.0"
+      ip: "0.0.0.0" # published on 127.0.0.1:9091 only
       port: 9091
 
-# Logging configuration
-# level: debug, info, notice, warn, error, crit, alert, emerg
-logs:
-  enable_access_log: true
-  access_log: "/usr/local/apisix/logs/access.log"
-  access_log_format: '{"remote_addr":"$remote_addr","timestamp":"$time_iso8601","request":"$request","status":$status,"body_bytes_sent":$body_bytes_sent,"request_time":$request_time,"upstream_response_time":"$upstream_response_time","request_id":"$http_x_request_id"}'
-  access_log_buffer_size: 16384
-  error_log: "/usr/local/apisix/logs/error.log"
+nginx_config:
   error_log_level: "warn"
-
-# Upstream connection settings
-upstream:
-  keepalive_pool_size: 320
-  keepalive_requests: 100
-  keepalive_timeout: 60
-  connect_timeout: 6000
-  send_timeout: 6000
-  read_timeout: 6000
-  client_max_body_size: 0
-
-# Node information
-node_status:
-  check:
-    interval: 5
-    req_status:
-      - getting_bulk_size
-      - waiting_etcd_change
-
-# Security settings
-security:
-  # SSL/TLS verification for upstream
-  ssl_trusted_certificate: null
-
-# DNS resolver
-dns:
-  enable: true
-  # Use system resolver
-  resolver:
-    - 8.8.8.8
-    - 8.8.4.4
-
-# Monitoring and metrics (optional)
-# Enable if you're using Prometheus
-enable_reuseport: true
-enable_heartbeat: true
-
-# Advanced settings
-config_center: etcd
-
-# Cache configuration
-cache:
-  enable: true
-  ttl: 3600
+  http:
+    enable_access_log: true
+    # Symlink to /dev/stdout in the image: read it with `docker compose logs apisix`.
+    access_log: "logs/access.log"
+    access_log_buffer: 16384
+    # JSON access log; access_log_format_escape json keeps values valid JSON.
+    access_log_format: '{"remote_addr":"$remote_addr","timestamp":"$time_iso8601","request":"$request","status":$status,"body_bytes_sent":$body_bytes_sent,"request_time":$request_time,"upstream_response_time":"$upstream_response_time","request_id":"$apisix_request_id"}'
+    access_log_format_escape: json
+    # 0 = no limit on request body size.
+    client_max_body_size: 0
+    # Keepalive pool towards upstreams. Per-upstream connect/send/read timeouts
+    # are set on each upstream or route (`timeout`), not globally.
+    upstream:
+      keepalive: 320
+      keepalive_requests: 100
+      keepalive_timeout: "60s"
