@@ -16,13 +16,14 @@ Order is the intended implementation order.
 - [x] `scripts/init-etcd-auth.sh`: idempotent root user, `apisix` user/role with readwrite on `/apisix`, `auth enable` [16]
 
 ## 3. Consul
-- [ ] HCL: add `acl { enabled, default_policy = "deny", enable_token_persistence }` [17]
-- [ ] Compose: inject management/agent token via `CONSUL_LOCAL_CONFIG`; remove CLI flags duplicated in HCL [17, 21]
-- [ ] Ports: bind `8500` and `8600/udp` to `127.0.0.1` [18]
-- [ ] Healthcheck `consul members` [22]
-- [ ] `scripts/init-consul-acl.sh`: idempotent `apisix-discovery` policy (service/node read) + token with `-secret=$CONSUL_APISIX_TOKEN` [17]
-- [ ] Same script: `service-registrar` policy (service write, node read) + token `$CONSUL_REGISTRAR_TOKEN` for seed and self-registering services [25]
-- [ ] `bootstrap_expect` / `retry_join` from env, single-node defaults [27]
+- [x] HCL: add `acl { enabled, default_policy = "deny", enable_token_persistence }` [17]
+- [x] Compose: inject management + agent token, `node_name`, `bootstrap_expect` via `CONSUL_LOCAL_CONFIG`; remove CLI flags duplicated in HCL (they also loaded consul.hcl twice) [17, 21]
+- [x] Ports: bind `8500` and `8600/udp` to `127.0.0.1` [18]
+- [x] Healthcheck via `/v1/status/leader` (`consul members` needs an ACL token) [22]
+- [x] `scripts/init-consul-acl.sh`: idempotent `apisix-discovery` policy (service/node read) + token with `-secret=$CONSUL_APISIX_TOKEN` [17]
+- [x] Same script: `service-registrar` policy (service write, node read) + token `$CONSUL_REGISTRAR_TOKEN` for seed and self-registering services [25]
+- [x] `bootstrap_expect` / `retry_join` / `node_name` from env, single-node defaults (`CONSUL_RETRY_JOIN` space-separated → `-retry-join` flags) [27]
+- [x] Least-privilege agent token `CONSUL_AGENT_TOKEN` (policy `consul-agent`: write own node, read services) instead of reusing the management token [17]
 
 ## 4. APISIX compose
 - [ ] Plugin mount `./custom_plugins` → `./apisix_custom_plugins` [1]

@@ -39,6 +39,8 @@ etcd image is distroless (no shell): use `exec etcd /usr/local/bin/etcdctl ...` 
 
 Secrets live in a gitignored `.env` (template `.env.example`); compose interpolates it, so run compose from the repo root. Both compose files use the external network `scp-net` (`docker network create scp-net` once).
 
+Consul runs with ACLs (`default_policy = "deny"`): every API call, the UI and `consul` CLI commands need a token (`CONSUL_HTTP_TOKEN` / `X-Consul-Token`). `scripts/init-consul-acl.sh` (idempotent, needs `.env`) creates the policies/tokens: `consul-agent`, `apisix-discovery` (read), `service-registrar` (write). Per-node settings and the management/agent tokens reach Consul through `CONSUL_LOCAL_CONFIG` (written to `/consul/config/local.json` by the image entrypoint), not the HCL file. Consul DNS (8600) returns nothing to anonymous queries.
+
 To try changes without touching the real stack, use a throwaway project: `COMPOSE_PROJECT_NAME=scptest docker compose -f docker-compose-apisix.yaml up -d --wait etcd` (scripts honour `COMPOSE_PROJECT_NAME` too), then `down -v`.
 
 Routes/upstreams/services are created via the Admin API (`localhost:9180/apisix/admin`, header `x-api-key`); see `seed/*.sh` for examples and `postman_collection/` for Admin/Consul API requests. Consul services are registered via `seed/consul-seed.sh`.
