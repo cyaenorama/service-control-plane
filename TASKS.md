@@ -44,12 +44,13 @@ Order is the intended implementation order.
 - [x] Found while testing: piped `grep -q` under `pipefail` (SC2337) could make checks fail spuriously → here-strings in both init scripts
 
 ## 6. Custom plugins
-- [ ] Pick unique unused priorities for all three (grep `/usr/local/apisix/apisix/plugins` first) [11]
-- [ ] `async-http-logger`: correct latency in ms (copy `latency_details_in_ms` logic, handle `"a, b"` retries) [8]
-- [ ] `async-http-logger`: request body via `core.request.get_body`; `request.size` → `var.request_length` [9]
-- [ ] `async-http-logger`: `redact_headers` option (default `authorization`, `proxy-authorization`, `apikey`, `cookie`, `set-cookie`) [10]
-- [ ] `sync-http-logger`: `max_inflight` backpressure + throttled warn; localize `tonumber` [12, 13]
-- [ ] `sync-redis-logger`: `max_inflight` backpressure; pool key includes user + `md5(password)` + ssl; `server_name` for TLS; localize globals [12, 13]
+- [x] Pick unique unused priorities: `async-http-logger` 416, `sync-http-logger` 417, `sync-redis-logger` 404 [11]
+- [x] `async-http-logger`: correct latency in ms (sum of all upstream attempts, so `"a, b"` retries work — APISIX's own `latency_details_in_ms` breaks on them); `start_time` now in ms like http-logger [8]
+- [x] `async-http-logger`: request body captured in the access phase (memory or nginx temp file, truncated to `max_req_body_bytes`) — not `core.request.get_body`, which rejects instead of truncating and calls `read_body()` (not allowed in the log phase); `request.size` → `var.request_length` [9]
+- [x] `async-http-logger`: `redact_headers` option (default `authorization`, `proxy-authorization`, `apikey`, `x-api-key`, `cookie`, `set-cookie`) [10]
+- [x] `sync-http-logger`: `max_inflight` backpressure + throttled warn; localize `tonumber` [12, 13]
+- [x] `sync-redis-logger`: `max_inflight` backpressure; pool key includes user + `md5(password)` + ssl; `server_name` for TLS; localize globals [12, 13]
+- [x] Tested against a live stack: redaction, 40 KB spooled body truncated, retries, Redis cap + per-db pools, fast sink 10/10, `max_inflight: 1` burst drops with throttled warnings and counters recover
 
 ## 7. Seed scripts (minimal, only what hardening breaks)
 - [ ] `seed/apisix-setup*.sh`, `seed/https_service_register.sh`: source `.env`, use `$APISIX_ADMIN_KEY` instead of the hard-coded key [26]

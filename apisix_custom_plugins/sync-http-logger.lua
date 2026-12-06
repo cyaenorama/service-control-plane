@@ -1,9 +1,14 @@
 local core = require("apisix.core")
 local http = require("resty.http")
 
-local ngx = ngx
+local ngx      = ngx
+local pcall    = pcall
+local tonumber = tonumber
 
 local plugin_name = "sync-http-logger"
+
+-- How often (seconds) to report entries dropped by max_inflight.
+local DROP_REPORT_INTERVAL = 10
 
 local schema = {
     type = "object",
@@ -12,14 +17,18 @@ local schema = {
         auth_header = { type = "string" },
         timeout = { type = "integer", minimum = 1, default = 3 },
         ssl_verify = { type = "boolean", default = false },
+        -- Max log requests in flight per nginx worker (shared by all routes
+        -- using this plugin). Beyond it entries are dropped, not queued.
+        max_inflight = { type = "integer", minimum = 1, default = 256 },
     },
     encrypt_fields = { "auth_header" },
     required = { "uri" },
 }
 
 local _M = {
-    version = 0.1,
-    priority = 409,
+    version = 0.2,
+    -- Unique among built-ins (409 is splunk-hec-logging).
+    priority = 417,
     name = plugin_name,
     schema = schema,
 }
@@ -30,12 +39,25 @@ function _M.check_schema(conf)
     return core.schema.check(schema, conf)
 end
 
--- Runs in a timer: cosockets are not available in the log phase itself.
-local function send(premature, conf, body)
-    if premature then
-        return
-    end
+-- Per-worker backpressure state. "sync" = one request per log entry, sent
+-- right away from a timer (no batching, no retries); without a cap a slow
+-- endpoint would pile up timers and connections without limit.
+local inflight = 0
+local dropped = 0
+local last_drop_report = 0
 
+local function report_drop(max_inflight)
+    dropped = dropped + 1
+    local now = ngx.now()
+    if now - last_drop_report >= DROP_REPORT_INTERVAL then
+        core.log.warn(plugin_name, ": max_inflight (", max_inflight, ") reached, dropped ",
+                      dropped, " log entries since last report")
+        dropped = 0
+        last_drop_report = now
+    end
+end
+
+local function post(conf, body)
     local headers = { ["Content-Type"] = "application/json" }
     if conf.auth_header and conf.auth_header ~= "" then
         headers["Authorization"] = conf.auth_header
@@ -61,7 +83,25 @@ local function send(premature, conf, body)
     end
 end
 
+-- Runs in a timer: cosockets are not available in the log phase itself.
+-- Always releases its in-flight slot, also on worker shutdown (premature)
+-- and if post() throws.
+local function send(premature, conf, body)
+    if not premature then
+        local ok, err = pcall(post, conf, body)
+        if not ok then
+            core.log.error(plugin_name, ": ", err)
+        end
+    end
+    inflight = inflight - 1
+end
+
 function _M.log(conf, ctx)
+    if inflight >= conf.max_inflight then
+        report_drop(conf.max_inflight)
+        return
+    end
+
     local service_id = ctx.service_id
     if not service_id and ctx.matched_service then
         service_id = ctx.matched_service.id
@@ -83,9 +123,10 @@ function _M.log(conf, ctx)
         return
     end
 
-    -- One request per log entry, fired right away: no batching, no retries.
+    inflight = inflight + 1
     local ok, terr = ngx.timer.at(0, send, conf, body)
     if not ok then
+        inflight = inflight - 1
         core.log.error(plugin_name, ": failed to create timer: ", terr)
     end
 end

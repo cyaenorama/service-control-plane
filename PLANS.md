@@ -30,9 +30,9 @@ The analysis found that the repo's APISIX stack would not load its custom plugin
 
 ### C. Custom plugin bugs ([apisix_custom_plugins/](apisix_custom_plugins/))
 8. `async-http-logger`: `var.apisix_latency` doesn't exist (always 0); `upstream_latency` in seconds and breaks on retries (`"0.01, 0.02"`). Re-implement the `latency_details_in_ms` logic from `apisix/utils/log-util.lua:160` (it is local, not exported): sum comma-separated upstream times ×1000, apisix = total − upstream, clamp ≥ 0.
-9. `async-http-logger`: request body taken from `ctx.req_body` (never set) / `$request_body` (empty when spooled to file) → use `core.request.get_body(max_req_body_bytes, ctx)`; `request.size` → `var.request_length`.
+9. `async-http-logger`: request body taken from `ctx.req_body` (never set) / `$request_body` (empty when spooled to file) → capture it in the access phase (memory or temp file, truncated) — `core.request.get_body` is unsuitable (rejects oversize bodies, calls `read_body()` which the log phase forbids); `request.size` → `var.request_length`.
 10. `async-http-logger`: headers logged incl. credentials → new `redact_headers` schema option, default `authorization, proxy-authorization, apikey, cookie, set-cookie`, values replaced with `"[REDACTED]"` (case-insensitive).
-11. Priority collisions: 410 (= http-logger), 409 ×2 (= splunk-hec-logging) → give each plugin a unique unused priority (e.g. 404/416/417; confirm with grep over `/usr/local/apisix/apisix/plugins` first).
+11. Priority collisions: 410 (= http-logger), 409 ×2 (= splunk-hec-logging) → give each plugin a unique unused priority: async 416, sync-http 417, sync-redis 404 (verified unused).
 12. `sync-http-logger` & `sync-redis-logger` backpressure: per-worker in-flight counter, new schema field `max_inflight` (default 256); over the limit → drop entry + throttled `core.log.warn` (once per N seconds); decrement inside the timer on every path (incl. `premature`, via `pcall`).
 13. `sync-redis-logger`: pool key `host:port:db` ignores credentials → `host:port:db:user:ngx.md5(password):ssl`; pass `server_name = redis_host` when `redis_ssl`; localize `ipairs`/`tostring`/`tonumber` (and `tonumber` in sync-http-logger).
 

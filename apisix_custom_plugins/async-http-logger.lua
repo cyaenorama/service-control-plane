@@ -4,15 +4,23 @@ local log_util       = require("apisix.utils.log-util")
 local core           = require("apisix.core")
 local http           = require("resty.http")
 
-local ipairs   = ipairs
-local tonumber = tonumber
-local ngx      = ngx
-local math_floor = math.floor
+local ipairs       = ipairs
+local pairs        = pairs
+local tonumber     = tonumber
+local setmetatable = setmetatable
+local type         = type
+local io_open      = io.open
+local ngx          = ngx
+local math_floor   = math.floor
+local str_lower    = string.lower
+local str_gmatch   = string.gmatch
+local str_sub      = string.sub
 
 local plugin_name = "async-http-logger"
 local batch_processor_manager = bp_manager_mod.new(plugin_name)
 
 local DEFAULT_MAX_BODY_BYTES = 524288
+local REDACTED = "[REDACTED]"
 
 local schema = {
     type = "object",
@@ -22,6 +30,15 @@ local schema = {
         timeout = { type = "integer", minimum = 1, default = 3 },
         include_req_headers = { type = "boolean", default = true },
         include_resp_headers = { type = "boolean", default = true },
+        -- Header values replaced with "[REDACTED]" in the log entry
+        -- (case-insensitive). Set to [] to log every header as is.
+        redact_headers = {
+            type = "array",
+            items = { type = "string", minLength = 1 },
+            uniqueItems = true,
+            default = { "authorization", "proxy-authorization", "apikey",
+                        "x-api-key", "cookie", "set-cookie" },
+        },
         include_req_body = { type = "boolean", default = false },
         include_resp_body = { type = "boolean", default = false },
         max_req_body_bytes = { type = "integer", minimum = 1, default = DEFAULT_MAX_BODY_BYTES },
@@ -41,8 +58,9 @@ local metadata_schema = {
 }
 
 local _M = {
-    version = 0.1,
-    priority = 410,
+    version = 0.2,
+    -- Unique among built-ins (410 is http-logger).
+    priority = 416,
     name = plugin_name,
     schema = batch_processor_manager:wrap_schema(schema),
     metadata_schema = metadata_schema,
@@ -128,9 +146,88 @@ end
 
 local function truncate(body, max_len)
     if body and #body > max_len then
-        return body:sub(1, max_len)
+        return str_sub(body, 1, max_len)
     end
     return body
+end
+
+-- Request body, at most max_bytes. Small bodies are in memory; larger ones are
+-- spooled by nginx to a temp file ($request_body is empty then), so read the
+-- file. Same approach as get_request_body() in apisix/utils/log-util.lua.
+-- Runs in the access phase: the body APIs are not all usable in the log phase.
+local function read_req_body(max_bytes)
+    local body = ngx.req.get_body_data()
+    if body then
+        return truncate(body, max_bytes)
+    end
+
+    local file_name = ngx.req.get_body_file()
+    if not file_name then
+        return nil
+    end
+
+    local f, err = io_open(file_name, "r")
+    if not f then
+        core.log.warn(plugin_name, ": failed to open request body file: ", err)
+        return nil
+    end
+    body = f:read(max_bytes)
+    f:close()
+    return body
+end
+
+-- Latencies in ms. $upstream_response_time is in seconds and holds one value
+-- per upstream attempt ("0.010, 0.020" after a retry; "-" if none was timed),
+-- so sum the attempts. Same idea as latency_details_in_ms() in log-util, which
+-- breaks on retries because it multiplies the raw string.
+local function latencies_ms(ctx)
+    local total = (ngx.now() - ngx.req.start_time()) * 1000
+
+    local raw = ctx.var.upstream_response_time
+    if not raw or raw == "" then
+        return total, 0, total
+    end
+
+    local upstream = 0
+    for num in str_gmatch(raw, "[%d%.]+") do
+        upstream = upstream + (tonumber(num) or 0)
+    end
+    upstream = upstream * 1000
+
+    local apisix = total - upstream
+    -- nginx measures these with different clocks, so this can dip below 0.
+    if apisix < 0 then
+        apisix = 0
+    end
+    return total, upstream, apisix
+end
+
+-- Lowercased lookup set of redact_headers, cached per plugin conf.
+local redact_sets = setmetatable({}, { __mode = "k" })
+
+local function redact_set(conf)
+    local set = redact_sets[conf]
+    if not set then
+        set = {}
+        for _, name in ipairs(conf.redact_headers or {}) do
+            set[str_lower(name)] = true
+        end
+        redact_sets[conf] = set
+    end
+    return set
+end
+
+-- ngx.req.get_headers()/ngx.resp.get_headers() return lowercased names.
+local function redact(headers, set)
+    if type(headers) ~= "table" then
+        return headers
+    end
+    for name in pairs(headers) do
+        if set[str_lower(name)] then
+            headers[name] = REDACTED
+        end
+    end
+    return headers
 end
 
 local function build_log_entry(conf, ctx)
@@ -142,10 +239,12 @@ local function build_log_entry(conf, ctx)
     end
 
     local host = var.http_host or var.host or ""
+    local latency, upstream_latency, apisix_latency = latencies_ms(ctx)
 
     local entry = {
         request = {
-            size = tonumber(var.content_length) or 0,
+            -- full request size (line + headers + body), like http-logger
+            size = tonumber(var.request_length) or 0,
             method = var.request_method,
             uri = var.uri,
             querystring = ngx.req.get_uri_args(),
@@ -155,27 +254,27 @@ local function build_log_entry(conf, ctx)
             size = tonumber(var.bytes_sent) or 0,
             status = tonumber(var.status) or 0,
         },
-        apisix_latency = tonumber(var.apisix_latency) or 0,
-        upstream_latency = tonumber(var.upstream_response_time) or 0,
-        latency = (tonumber(var.request_time) or 0) * 1000,
-        start_time = math_floor(ngx.req.start_time()),
+        latency = latency,
+        upstream_latency = upstream_latency,
+        apisix_latency = apisix_latency,
+        start_time = math_floor(ngx.req.start_time() * 1000), -- ms since epoch
         client_ip = var.remote_addr,
         upstream = var.upstream_addr or "unknown",
         service_id = service_id or "",
         route_id = ctx.route_id or "unknown",
     }
 
+    local set = redact_set(conf)
     if conf.include_req_headers then
-        entry.request.headers = ngx.req.get_headers()
+        entry.request.headers = redact(ngx.req.get_headers(), set)
     end
 
     if conf.include_resp_headers then
-        entry.response.headers = ngx.resp.get_headers()
+        entry.response.headers = redact(ngx.resp.get_headers(), set)
     end
 
     if conf.include_req_body then
-        entry.request.body = truncate(ctx.req_body or var.request_body,
-            conf.max_req_body_bytes or DEFAULT_MAX_BODY_BYTES)
+        entry.request.body = ctx.async_http_logger_req_body
     end
 
     if conf.include_resp_body then
@@ -190,7 +289,15 @@ end
 -- Plugin phases
 ---------------------------------------------------------------------------
 
-_M.access = log_util.check_and_read_req_body
+function _M.access(conf, ctx)
+    -- Reads the body if include_req_body is set and include_req_body_expr
+    -- (if any) matches; otherwise no body is available below.
+    log_util.check_and_read_req_body(conf, ctx)
+    if conf.include_req_body then
+        ctx.async_http_logger_req_body = read_req_body(
+            conf.max_req_body_bytes or DEFAULT_MAX_BODY_BYTES)
+    end
+end
 
 function _M.body_filter(conf, ctx)
     log_util.collect_body(conf, ctx)
