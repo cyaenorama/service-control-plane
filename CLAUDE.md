@@ -11,9 +11,11 @@ Ongoing fix/hardening work is tracked in [PLANS.md](PLANS.md) (issues + rational
 ## Commands
 
 ```bash
-# Start stacks (two independent compose projects: "apisix" and "consul")
-docker compose -f docker-compose-apisix.yaml up -d
-docker compose -f docker-compose-consul.yaml up -d
+# Start everything in order (creates .env + scp-net if missing, runs both init scripts); idempotent
+./scripts/up.sh
+# Same flow in throwaway projects, to try changes without touching the real stack
+CONSUL_PROJECT=scptestc APISIX_PROJECT=scptest ./scripts/up.sh
+docker compose -p scptest -f docker-compose-apisix.yaml down -v; docker compose -p scptestc -f docker-compose-consul.yaml down -v
 
 # Validate compose files (incl. env interpolation)
 docker compose -f docker-compose-apisix.yaml config
@@ -44,7 +46,7 @@ Secrets live in a gitignored `.env` (template `.env.example`); compose interpola
 
 Consul runs with ACLs (`default_policy = "deny"`): every API call, the UI and `consul` CLI commands need a token (`CONSUL_HTTP_TOKEN` / `X-Consul-Token`). `scripts/init-consul-acl.sh` (idempotent, needs `.env`) creates the policies/tokens: `consul-agent`, `apisix-discovery` (read), `service-registrar` (write). Per-node settings and the management/agent tokens reach Consul through `CONSUL_LOCAL_CONFIG` (written to `/consul/config/local.json` by the image entrypoint), not the HCL file. Consul DNS (8600) returns nothing to anonymous queries.
 
-To try changes without touching the real stack, use a throwaway project: `COMPOSE_PROJECT_NAME=scptest docker compose -f docker-compose-apisix.yaml up -d --wait etcd` (scripts honour `COMPOSE_PROJECT_NAME` too), then `down -v`.
+Order matters: Consul (+ ACL init) → etcd (+ auth init) → APISIX. `up.sh` encodes it, including syncing etcd passwords *before* etcd is recreated (its healthcheck logs in with `ETCD_APISIX_PASSWORD`). Prefer extending `up.sh` over documenting manual steps. README.md is the user-facing guide (ports, secrets, registering services).
 
 Routes/upstreams/services are created via the Admin API (`localhost:9180/apisix/admin`, header `x-api-key`); see `seed/*.sh` for examples and `postman_collection/` for Admin/Consul API requests. Consul services are registered via `seed/consul-seed.sh`.
 

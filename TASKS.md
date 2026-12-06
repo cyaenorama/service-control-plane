@@ -60,8 +60,9 @@ Order is the intended implementation order.
 - [x] `/v1/agent/reload` in consul-seed.sh stays and gets 403 (needs management token) — accepted
 
 ## 8. Bootstrap & docs
-- [ ] `scripts/up.sh`: create `scp-net` → consul up → Consul ACL init → apisix stack up → etcd auth init → restart apisix [24]
-- [ ] README: prerequisites, `.env` setup, `scripts/up.sh`, ports table, how to register local vs remote services (reachability for Consul health checks, `scp-net`, registrar token, **register IP addresses — APISIX does not resolve hostnames from discovery**) [24, 25]
+- [x] `scripts/up.sh`: `.env` (generate if missing, reject placeholders) → `scp-net` → Consul + ACL init → etcd + auth init → APISIX. Auth is set up *before* APISIX starts, so no restart is needed. Idempotent; `CONSUL_PROJECT` / `APISIX_PROJECT` for throwaway runs [24]
+- [x] `up.sh` handles password rotation: syncs etcd passwords before etcd is recreated, and restarts an `unhealthy` etcd so `--wait` doesn't give up (found while testing: changing `ETCD_APISIX_PASSWORD` left etcd unhealthy)
+- [x] README: prerequisites, `.env` setup, `scripts/up.sh`, ports table, how to register local vs remote services (reachability for Consul health checks, `scp-net`, registrar token, **register IP addresses — APISIX does not resolve hostnames from discovery**), secret rotation, logs/health, custom plugin options, limitations. README examples tested end to end (catalog registration → route → 200; deregistration → 503 within ~1 s) [24, 25]
 
 ## 9. Verification (see PLANS.md → Verification)
 - [x] Old `../api-gateway` stack and its volumes removed (`down -v` observed at 2026-12-06 20:26, done outside this session; `scp-net` network created during task 2)
