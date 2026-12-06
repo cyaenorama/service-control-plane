@@ -1,0 +1,258 @@
+# discovery:
+#   consul:
+#     servers:                      # make sure service name is unique in these consul servers
+#       - "http://172.21.0.2:8500"   # `http://172.21.0.2:8500` and `http://172.21.0.2:8600` are different clusters
+#       - "http://172.21.0.2:8600"   # `consul` service is default skip service
+#     timeout:
+#       connect: 1000               # default 2000 ms
+#       read: 1000                  # default 2000 ms
+#       wait: 60                    # default 60 sec
+#     weight: 1                     # default 1
+#     fetch_interval: 5             # default 3 sec, only take effect for keepalive: false way
+#     keepalive: true               # default true, use the long pull way to query consul servers
+
+apisix:
+  # Node name/identifier for this APISIX instance
+  extra_lua_path: "/opt/?.lua"
+  node_listen: 9080
+  enable_heartbeat: true
+  enable_ipv6: false
+  enable_control: true
+  control:
+    ip: "0.0.0.0"
+    port: 9092
+
+deployment:
+  role: "traditional" # or "data_plane" / "control_plane"
+  role_traditional:
+    enable: true
+    # For control plane config
+    config_provider: etcd
+
+  role_control_plane:
+    enable: true
+    # For control plane config
+    config_provider: etcd
+
+  role_data_plane:
+    enable: true
+    # For control plane config
+    config_provider: etcd
+
+  # Admin API
+  admin:
+    allow_admin: # https://nginx.org/en/docs/http/ngx_http_access_module.html#allow
+      - 0.0.0.0/0 # We need to restrict ip access rules for security. 0.0.0.0/0 is for test.
+
+    # Enable embedded APISIX Dashboard
+    enable_admin_ui: true
+
+    # Admin API key (for security - optional)
+    # Change this to a strong value in production
+    admin_key_required: true
+    admin_key:
+      - name: "admin"
+        key: edd1c9f034335f136f87ad84b625c8f1
+        role: admin # admin: manage all configuration data
+      - name: "viewer"
+        key: 4054f7cf07e344346cd3f287985e76a2
+        role: viewer
+
+  # ETCD configuration (for distributed config storage)
+  etcd:
+    # ETCD endpoints
+    host:
+      - "http://etcd:2379"
+
+    # ETCD key prefix
+    prefix: "/apisix"
+
+    # Connection timeout
+    timeout: 30
+
+    # Keepalive settings
+    keepalive:
+      idle_timeout: 5
+      max_requests: 100
+
+# Plugin list - which plugins are available, only enabled plugins will be loaded
+plugins:
+  - real-ip
+  # - ai
+  - client-control
+  # - proxy-buffering
+  # - proxy-control
+  - request-id
+  # - zipkin
+  # - ext-plugin-pre-req
+  # - fault-injection
+  - mocking
+  # - serverless-pre-function
+  - cors
+  - ip-restriction
+  # - ua-restriction
+  - referer-restriction
+  - csrf
+  - uri-blocker
+  - request-validation
+  # - chaitin-waf
+  # - multi-auth
+  - openid-connect
+  # - cas-auth
+  # - authz-casbin
+  # - authz-casdoor
+  # - wolf-rbac
+  # - ldap-auth
+  # - hmac-auth
+  # - basic-auth
+  - jwt-auth
+  # - jwe-decrypt
+  - key-auth
+  # - dingtalk-auth
+  # - feishu-auth
+  # - acl
+  - consumer-restriction
+  # - attach-consumer-label
+  - forward-auth
+  # - opa
+  # - authz-keycloak
+  # - data-mask
+  # - proxy-cache
+  - body-transformer
+  # - ai-request-rewrite
+  # - ai-prompt-guard
+  # - ai-prompt-template
+  # - ai-prompt-decorator
+  # - ai-rag
+  # - ai-aws-content-moderation
+  # - ai-proxy-multi
+  # - ai-proxy
+  # - ai-rate-limiting
+  # - ai-aliyun-content-moderation
+  # - proxy-mirror
+  # - graphql-proxy-cache
+  - proxy-rewrite
+  # - workflow
+  # - api-breaker
+  # - graphql-limit-count
+  - limit-conn
+  - limit-count
+  - limit-req
+  # - gzip
+  # - traffic-label
+  # - traffic-split
+  # - redirect
+  - response-rewrite
+  # - oas-validator
+  # - mcp-bridge
+  # - degraphql
+  # - kafka-proxy
+  # - grpc-transcode
+  # - grpc-web
+  # - http-dubbo
+  # - public-api
+  - prometheus
+  # - datadog
+  # - lago
+  # - loki-logger
+  # - elasticsearch-logger
+  # - echo
+  # - loggly
+  # - http-logger
+  # - splunk-hec-logging
+  # - skywalking-logger
+  # - google-cloud-logging
+  # - sls-logger
+  # - tcp-logger
+  # - kafka-logger
+  # - rocketmq-logger
+  # - syslog
+  # - udp-logger
+  # - file-logger
+  # - clickhouse-logger
+  # - tencent-cloud-cls
+  # - inspect
+  # - example-plugin
+  # - aws-lambda
+  # - azure-functions
+  # - openwhisk
+  # - openfunction
+  # - serverless-post-function
+  # - ext-plugin-post-req
+  # - ext-plugin-post-resp
+  # - file-proxy
+  - sync-http-logger
+  - sync-redis-logger
+  - async-http-logger
+
+# Plugin attributes configuration
+plugin_attr:
+  # Log rotation settings
+  log-rotate:
+    interval: 86400 # 24 # Rotate logs daily (seconds)
+    max_kept: 7 # Keep 7 days of logs
+    enable_compression: true
+
+  # Request validation plugin
+  # request-validation:
+  #   spec_version: "v202112"
+
+  # Prometheus plugin
+  prometheus:
+    export_addr:
+      ip: "0.0.0.0"
+      port: 9091
+
+# Logging configuration
+# level: debug, info, notice, warn, error, crit, alert, emerg
+logs:
+  enable_access_log: true
+  access_log: "/usr/local/apisix/logs/access.log"
+  access_log_format: '{"remote_addr":"$remote_addr","timestamp":"$time_iso8601","request":"$request","status":$status,"body_bytes_sent":$body_bytes_sent,"request_time":$request_time,"upstream_response_time":"$upstream_response_time","request_id":"$http_x_request_id"}'
+  access_log_buffer_size: 16384
+  error_log: "/usr/local/apisix/logs/error.log"
+  error_log_level: "warn"
+
+# Upstream connection settings
+upstream:
+  keepalive_pool_size: 320
+  keepalive_requests: 100
+  keepalive_timeout: 60
+  connect_timeout: 6000
+  send_timeout: 6000
+  read_timeout: 6000
+  client_max_body_size: 0
+
+# Node information
+node_status:
+  check:
+    interval: 5
+    req_status:
+      - getting_bulk_size
+      - waiting_etcd_change
+
+# Security settings
+security:
+  # SSL/TLS verification for upstream
+  ssl_trusted_certificate: null
+
+# DNS resolver
+dns:
+  enable: true
+  # Use system resolver
+  resolver:
+    - 8.8.8.8
+    - 8.8.4.4
+
+# Monitoring and metrics (optional)
+# Enable if you're using Prometheus
+enable_reuseport: true
+enable_heartbeat: true
+
+# Advanced settings
+config_center: etcd
+
+# Cache configuration
+cache:
+  enable: true
+  ttl: 3600

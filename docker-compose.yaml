@@ -1,0 +1,75 @@
+name: apisix
+
+services:
+  apisix:
+    image: apache/apisix:3.21.0-ubuntu
+    # container_name: apisix
+    restart: unless-stopped
+    volumes:
+      - ./apisix_conf/config.yaml:/usr/local/apisix/conf/config.yaml:ro
+      - ./custom_plugins:/opt/apisix/plugins:ro
+      - apisix-data:/usr/local/apisix/data
+    environment:
+      APISIX_DEPLOYMENT_ETCD_HOST: '["http://etcd:2379"]'
+      APISIX_ADMIN_API_VERSION: v1
+      APISIX_LOG_LEVEL: warn
+    ports:
+      - 9180:9180
+      - 9080:9080
+      - 9091:9091
+      - 9443:9443
+      - 9092:9092
+    networks:
+      - apisix
+    # healthcheck:
+    #   test: ["CMD", "curl", "-f", "http://localhost:9180/apisix/admin/services"]
+    #   interval: 15s
+    #   timeout: 5s
+    #   retries: 5
+    # ulimits:
+    #   nofile:
+    #     soft: 2048
+    #     hard: 2048
+    depends_on:
+      - etcd
+
+  etcd:
+    image: quay.io/coreos/etcd:v3.7.0
+    # container_name: etcd
+    restart: unless-stopped
+    command:
+      - /usr/local/bin/etcd
+      - --name=default
+      - --data-dir=/etcd-data
+      - --listen-client-urls=http://0.0.0.0:2379
+      - --advertise-client-urls=http://etcd:2379
+      - --listen-peer-urls=http://0.0.0.0:2380
+      - --initial-advertise-peer-urls=http://etcd:2380
+      - --initial-cluster=default=http://etcd:2380
+      - --initial-cluster-state=new
+    volumes:
+      - etcd-data:/etcd-data
+    # environment:
+    #   ETCD_ENABLE_V2: "true"
+    #   ALLOW_NONE_AUTHENTICATION: "yes"
+    ports:
+      - 2379:2379
+      - 2380:2380
+    networks:
+      - apisix
+    # healthcheck:
+    #   test: ["CMD", "etcdctl", "endpoint", "health"]
+    #   interval: 15s
+    #   timeout: 5s
+    #   retries: 5
+
+networks:
+  apisix:
+    name: apisix-net
+    driver: bridge
+
+volumes:
+  etcd-data:
+    driver: local
+  apisix-data:
+    driver: local
